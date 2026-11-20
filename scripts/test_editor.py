@@ -109,6 +109,10 @@ class EditorTests(unittest.TestCase):
         try:
             with urlopen(base+'/api/health') as response:
                 self.assertTrue(json.load(response)['ok'])
+            for asset, marker in [('/web/workspace.css',b'prefers-reduced-motion'),('/web/workspace.js',b'workspaceNextStep')]:
+                with urlopen(base+asset) as response:
+                    self.assertEqual(response.status,200)
+                    self.assertIn(marker,response.read())
             request=Request(base+'/api/tasks',data=b'{"text":"Shure SM7B"}',headers={'Content-Type':'application/json','Origin':'https://untrusted.example'})
             with self.assertRaises(HTTPError) as failure: urlopen(request)
             self.assertEqual(failure.exception.code,403)

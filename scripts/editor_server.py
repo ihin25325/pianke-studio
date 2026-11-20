@@ -1156,7 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith('/brand-logo/'):
             file=EDITOR.logos.resolve(path)
             if file is None:return self.send_json({'error':'Logo 素材不存在。'},404)
-        elif path in {'/web/api-settings.js','/web/api-settings.css'}:
+        elif path in {'/web/workspace.js','/web/workspace.css','/web/api-settings.js','/web/api-settings.css'}:
             file=ROOT/path.lstrip('/')
         elif path in {'/web/app.js','/web/style.css','/web/typography.js','/web/typography.css','/web/speech.css','/web/board.js','/web/board.css','/web/board-responsive.css','/web/review.js','/web/review.css','/web/downloads.js','/web/downloads.css','/web/studio.css','/web/studio.js','/web/font-library.css','/web/typography-presets.js'}:
             file=ROOT/path.lstrip('/')
