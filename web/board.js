@@ -43,6 +43,7 @@ function renderBoard(data){
   $('page-number').textContent=`${data.page} / ${data.pages}`;$('prev').disabled=data.page<=1;$('next').disabled=data.page>=data.pages;
   $('pagination-info').textContent=data.total?`第 ${(data.page-1)*25+1}–${Math.min(data.page*25,data.total)} 个，共 ${data.total} 个商品`:'每页 25 个商品';
   $('connection').textContent=`本机已连接 · ${data.paused?'队列已暂停':'自动保存'}`;updateSelection();
+  document.dispatchEvent(new CustomEvent('workspace:updated',{detail:data}));
 }
 async function refresh(){
   if(state.loading){state.refreshAgain=true;return;}state.loading=true;
@@ -50,7 +51,7 @@ async function refresh(){
     if(location.hash.startsWith('#task-')){const pid=data.task_map[location.hash.slice(6)];if(pid){history.replaceState(null,'',location.pathname);await openDetail(pid);}}
   }catch(error){$('connection').textContent='连接中断 · 请双击 项目目录中的「启动工作台.bat」';if(!state.data)$('rows').innerHTML=`<tr><td colspan="6" class="empty"><strong>暂时没有连上本机服务</strong>${esc(error.message)}<br>请重新启动工作台后刷新。</td></tr>`;}finally{state.loading=false;if(state.refreshAgain){state.refreshAgain=false;refresh();}}
 }
-async function changeView(view){state.view=view;state.page=1;state.selected.clear();await refresh();}
+async function changeView(view){state.view=view;state.page=1;state.selected.clear();await refresh();const rows=$('rows');rows.classList.remove('view-enter');void rows.offsetWidth;rows.classList.add('view-enter');}
 async function jobs(ids,job){
   if(job==='render'&&window.StudioUI)return StudioUI.enqueue(ids,'render');
   const result=await api('/api/board/jobs',{ids,job});const errors=result.errors||[];

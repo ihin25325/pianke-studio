@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — clearer production workspace
+
+- Desktop tool sidebar, compact import area and actionable next-step guidance.
+- Persistent batch actions, search shortcut (`/`), Enter-to-add and mobile product cards.
+- Subtle dialog, progress and view transitions with reduced-motion support.
+- Existing generation settings, APIs and task data are unchanged.
+
 ## 0.2.0-preview.1 — Windows launcher preview
 
 - User-level Windows launcher, private runtime, filtered portable ZIP and Inno

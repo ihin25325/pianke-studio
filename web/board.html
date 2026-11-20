@@ -1,10 +1,14 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>片刻 Studio · 商品视频工作台</title><link rel="stylesheet" href="/web/board.css"><link rel="stylesheet" href="/web/board-responsive.css"><link rel="stylesheet" href="/web/review.css"><link rel="stylesheet" href="/web/downloads.css"><link rel="stylesheet" href="/web/font-library.css"><link rel="stylesheet" href="/web/studio.css"><script defer src="/web/review.js"></script><script defer src="/web/downloads.js"></script><script defer src="/web/board.js"></script><script defer src="/web/studio.js"></script></head>
-<body>
+<body class="workspace-v3">
+<link rel="stylesheet" href="/web/workspace.css">
+<script defer src="/web/workspace.js"></script>
+<a class="skip-to-board" href="#navigation">跳到商品清单</a>
 <aside class="sidebar">
   <a class="brand" href="/"><span class="brand-icon">▰</span><span>片刻<span class="studio-brand-en"> Studio</span><small>把重复留给自动化，把判断留给你。</small></span></a>
-  <div class="nav-label">商品清单</div>
+  <div class="nav-label">工作空间</div>
+  <button class="tool-nav workspace-home" data-view="todo">商品工作台 <span>⌘</span></button>
   <div class="mobile-tools"><button data-action="downloads">已下载成片 <b data-download-count>0</b></button><button data-action="links">素材链接</button><a href="/typography">文字 / 字体编辑</a><button data-action="storage">保存路径</button><button data-action="settings">制作设置</button></div>
   <div class="nav-label">制作工具</div>
   <button class="tool-nav" data-action="downloads">已下载成片 <b data-download-count>0</b></button>
@@ -17,8 +21,10 @@
   <div class="sidebar-bottom"><button class="tool-nav" data-studio="settings">制作策略 <span>⚙</span></button><div class="storage"><i></i> 本地运行<small>本机项目数据</small></div></div>
 </aside>
 <main>
+  <div class="workspace-topline"><span>工作空间 / 商品视频</span><div><span class="local-indicator">本地工作台</span><button data-action="settings">制作设置</button><button class="primary" data-action="import">＋ 导入商品</button></div></div>
   <header class="studio-hero"><div class="studio-announcement"><span>NEW</span> Studio 2.0 · 本地视觉选片与原创标题封面</div><h1>把商品清单，变成<span>一条好片。</span></h1><p>智能选取 30 秒以内片段 · 自动首帧封面 · 中文字幕 · 批量交付</p><div class="studio-entry"><span aria-hidden="true">↗</span><input id="studio-quick-text" aria-label="快速整理商品" placeholder="粘贴商品名称或 Excel 商品行，例如 Neumann U87 Ai 电容麦克风"><button class="primary" data-studio="quick-add">整理商品 →</button></div><div class="hero-links"><button data-action="import">＋ 导入 Excel</button><button data-action="paste">批量粘贴</button><button data-studio="settings">制作策略：<b id="studio-mode-label">智能 30 秒</b> ⚙</button><span>原声保留 · 原片不覆盖 · 无自动发布</span></div></header>
   <section class="studio-steps" aria-label="制作流程"><button data-action="import"><b>01</b><span><strong>整理商品</strong><small>导入表格，自动建立制作清单</small></span><i>↗</i></button><button data-studio="settings"><b>02</b><span><strong>智能选片与封面</strong><small>识别黑屏、片头，挑选清晰画面</small></span><i>↗</i></button><button data-view="review"><b>03</b><span><strong>验收后交付</strong><small>检查型号与字幕，批量打包下载</small></span><i>↗</i></button></section>
+  <section class="next-step" aria-label="下一步建议"><div><span class="next-label">下一步</span><strong id="next-step-title">导入你的第一批商品</strong><p id="next-step-description">支持 Excel 表格，也可以直接粘贴商品名称。</p></div><button id="next-step-action" data-action="import">导入商品 →</button></section>
   <section class="stats" aria-label="制作概况">
     <button data-view="todo" class="stat selected"><span>待制作</span><strong data-count="todo">—</strong><small>整理好的下一批商品</small></button>
     <button data-view="working" class="stat"><span>处理中</span><strong data-count="working">—</strong><small id="worker-status">顺序处理，避免电脑卡顿</small></button>
