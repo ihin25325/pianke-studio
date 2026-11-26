@@ -9,6 +9,8 @@
 - Local brand-text logo localization, soft-edge transparent cutouts and automatic
   video-frame scanning; candidates retain source records and require adoption.
 - Synido official homepage preset; blocked websites retain the existing fallback.
+- Missing selected fonts are now checked before saving a style, queueing a render
+  or invoking source analysis, with an actionable error instead of a late export failure.
 
 ## 0.2.0-preview.1 — Windows launcher preview
 

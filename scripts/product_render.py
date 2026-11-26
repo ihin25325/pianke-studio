@@ -39,6 +39,15 @@ PRIVATE_FONTS = {
 PRIVATE_FONTS.update({family:tuple(ROOT/path for path in paths) for family,paths in PRIVATE_FONT_FILES.items()})
 
 
+def validate_style_fonts(style):
+    """Fail before queueing/paid analysis when a selected project font is absent."""
+    names={style.get(key,'') for key in ('brand_font','title_font','description_font')}
+    missing=sorted(name for name in names if name.lower() in PRIVATE_FONTS and
+                   any(not file.is_file() for file in PRIVATE_FONTS[name.lower()]))
+    if missing:
+        raise ValueError('所选字体尚未安装：'+ '、'.join(missing)+'。请补齐字体包，或在“文字与字体”改选已安装字体后再生成。')
+
+
 def say(message: str) -> None:
     print(message, flush=True)
 
@@ -508,6 +517,7 @@ def validate_output(path: Path, expected_duration: float, audio_expected: bool) 
 
 def render(config_path: Path, check_only: bool = False) -> int:
     config = read_json(config_path)
+    validate_style_fonts(config.get('typography') or {key:config.get(key,'') for key in ('brand_font','title_font','description_font')})
     for binary in (FFMPEG, FFPROBE):
         if not binary.is_file():
             raise ValueError(f"Required program is missing: {binary}")

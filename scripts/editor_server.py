@@ -508,6 +508,8 @@ class Editor:
 
     def save_typography(self,payload):
         style=normalize_style(payload.get('style'))
+        from product_render import validate_style_fonts
+        validate_style_fonts(style)
         subtitles=subtitle_options(payload) if 'subtitles' in payload else None
         with self.lock:
             temporary=STYLE_FILE.with_suffix('.tmp')
@@ -521,6 +523,8 @@ class Editor:
 
     def edited_copy(self,task_id,payload):
         style=normalize_style(payload.get('style'))
+        from product_render import validate_style_fonts
+        validate_style_fonts(style)
         text=normalize_text(payload.get('text'))
         subtitles=subtitle_options(payload)
         with self.lock:
@@ -805,6 +809,9 @@ class Editor:
 
     def process(self, task):
         if self.board.skip_task_if_needed(task): return
+        if task.get('job_type','render')=='render':
+            from product_render import validate_style_fonts
+            validate_style_fonts(task.get('typography') or self.typography)
         self.update(task,status='searching',progress=5,message='按品牌和型号检索所选国内外来源…')
         if not task.get('selected_url'):
             candidates=self.search(task)

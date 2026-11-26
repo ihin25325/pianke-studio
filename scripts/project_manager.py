@@ -273,6 +273,9 @@ class ProjectManager:
 
     def new_task(self,product,job='render'):
         if job not in {'render','collect','download','analyze'}: raise ValueError('未知任务类型。')
+        if job=='render':
+            from product_render import validate_style_fonts
+            validate_style_fonts(self.e.typography)
         if self.skip_decision(product): raise ValueError('此商品已定义为免检索。请先改为“仍需制作”。')
         if any(t['status'] in ACTIVE for t in self.tasks(product)): raise ValueError('这个商品已经在处理中。')
         if sum(t['status'] in ACTIVE for t in self.e.state['tasks'])>=100: raise ValueError('处理队列最多 100 条，请稍后再添加。')
@@ -323,6 +326,8 @@ class ProjectManager:
             mode=payload.get('mode','same')
             if mode not in {'same','new_source'}: raise ValueError('重做方式无效。')
             task=copy.deepcopy(original)
+            from product_render import validate_style_fonts
+            validate_style_fonts(task.get('typography') or self.e.typography)
             task.update(id=uuid.uuid4().hex[:12],status='queued',progress=0,message='快捷重做已排队，旧版视频保留。',
                         output_url='',metadata_url='',subtitle_url='',created_at=now(),updated_at=now(),job_type='render',redone_from=original['id'])
             if task.get('transcription',{}).get('status')!='ready': task.pop('transcription',None)
@@ -389,6 +394,8 @@ class ProjectManager:
                 original=next((t for t in reversed(self.tasks(product)) if t.get('job_type','render')=='render'),None)
                 if original:
                     task=copy.deepcopy(original)
+                    from product_render import validate_style_fonts
+                    validate_style_fonts(task.get('typography') or self.e.typography)
                     task.update(id=uuid.uuid4().hex[:12],selected_url=clip['source_url'],status='queued',progress=0,
                         output_url='',metadata_url='',subtitle_url='',created_at=now(),updated_at=now(),
                         redone_from=original['id'],job_type='render',message='采用当前素材与起止时间，等待生成新版。')
