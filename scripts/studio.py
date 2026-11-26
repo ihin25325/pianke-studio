@@ -76,6 +76,10 @@ class Studio:
         ids=payload.get('ids')
         if not isinstance(ids,list) or not 1<=len(ids)<=100 or any(not isinstance(p,str) for p in ids):raise ValueError('请选择 1–100 个商品。')
         chosen=options(payload.get('options',self.e.state['studio_settings']))
+        require_cloud=payload.get('require_cloud',False)
+        if not isinstance(require_cloud,bool):raise ValueError('云端选项格式错误。')
+        if require_cloud and (chosen['mode']!='smart30' or not self.e.connections.policy()):
+            raise ValueError('请先开启 DeepSeek 自动辅助，再开始一键智能剪辑。')
         added=[];errors=[];skipped=[]
         # Keep the existing worker from taking a task before its director snapshot.
         with self.e.lock:
@@ -94,6 +98,7 @@ class Studio:
                         task.pop('clip',None);task.pop('subtitle_srt',None);task.pop('transcription',None)
                     for key in ('director_report','cover_url','title_asset_url'):task.pop(key,None)
                     task.pop('cloud_policy',None);task.pop('cloud_review',None)
+                    task['require_cloud']=require_cloud
                     policy=self.e.connections.policy() if chosen['mode']=='smart30' else None
                     if policy:task['cloud_policy']=policy
                     added.append(task['id'])
@@ -121,6 +126,10 @@ class Studio:
         if task.get('cloud_policy'):
             self.e.update(task,progress=36,message='本地分析完成，正在按已授权设置请求 DeepSeek 视觉复核…')
             report=self.e.connections.enhance(task,report)
+            if task.get('require_cloud') and report.get('cloud',{}).get('status')!='completed':
+                reason=report.get('cloud',{}).get('message','自动辅助已关闭或未能调用。')
+                self.e.update(task,director_report=report,status='needs_review',progress=0,message='DeepSeek 未完成复核：'+reason+' 请检查 API 设置和调用记录。')
+                return None
         before=task.get('clip')
         if prefs['mode']=='manual' and not before:
             first=config['segments'][0]
@@ -129,7 +138,9 @@ class Studio:
         # Saving analysis alone never overwrites the user's manual range.
         self.e.update(task,director_report=report)
         if report.get('needs_review') and not before:
-            self.e.update(task,status='needs_review',progress=0,message='本地分析发现所选段仍有大量黑屏／片头／疑似水印，请核对分析结果或换素材；未自动擦除水印。')
+            cloud=report.get('cloud',{})
+            message=('DeepSeek 建议人工核对：'+cloud.get('summary','请检查商品画面。')) if cloud.get('needs_review') else '分析发现所选段仍有大量黑屏／片头／疑似水印，请核对分析结果或换素材；未自动擦除水印。'
+            self.e.update(task,status='needs_review',progress=0,message=message)
             return None
         if task.get('job_type')=='analyze':
             with self.e.lock:

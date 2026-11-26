@@ -46,4 +46,14 @@ const input={counts:{todo:3}};const before=JSON.stringify(input);next(input);ass
         for name in ['board.js','workspace.js','studio.js']:
             subprocess.run([node,'--check',str(ROOT/'web'/name)],check=True,timeout=20)
 
+    def test_smart_button_is_wired_for_bulk_and_single_item(self):
+        html=(ROOT/'web/board.html').read_text(encoding='utf-8')
+        board=(ROOT/'web/board.js').read_text(encoding='utf-8')
+        studio=(ROOT/'web/studio.js').read_text(encoding='utf-8')
+        self.assertIn('data-studio="bulk-smart"',html)
+        self.assertIn('data-studio="render"',board)
+        self.assertIn("name==='bulk-smart'",studio)
+        self.assertIn("mode:'smart30',cover_enabled:false",studio)
+        self.assertIn('consent_upload:true',studio)
+
 if __name__=='__main__':unittest.main()

@@ -124,6 +124,18 @@ class ApiConnectionTests(unittest.TestCase):
         e.studio.jobs({'ids':[p['id']],'options':{'mode':'manual'}})
         self.assertNotIn('cloud_policy',e.state['tasks'][-1]);self.assertNotIn(FAKE,e.state_file.read_text(encoding='utf-8'))
 
+    def test_required_cloud_job_refuses_disabled_and_snapshots_enabled_policy(self):
+        e=self.editor();e.board.paste({'text':'Neumann U87 Ai | 录音电容麦克风 | https://www.youtube.com/watch?v=FlT0bAc9Xp4'})
+        p=e.state['products'][0]
+        with self.assertRaisesRegex(ValueError,'开启 DeepSeek'):
+            e.studio.jobs({'ids':[p['id']],'require_cloud':True,'options':{'mode':'smart30'}})
+        self.connected(e,True)
+        result=e.studio.jobs({'ids':[p['id']],'require_cloud':True,'options':{'mode':'smart30','cover_enabled':False}})
+        self.assertEqual(result['added'],1)
+        task=e.state['tasks'][-1]
+        self.assertTrue(task['require_cloud']);self.assertEqual(task['cloud_policy']['provider'],'deepseek')
+        self.assertFalse(task['director_options']['cover_enabled'])
+
     def test_http_origin_and_private_files(self):
         e=self.editor();server=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
         with patch.object(app,'EDITOR',e),patch.object(app,'PORT',server.server_port):
