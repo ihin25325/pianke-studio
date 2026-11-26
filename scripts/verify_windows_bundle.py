@@ -26,7 +26,8 @@ def verify(archive,prepare_media=False):
     env=dict(os.environ,PYTHONUTF8='1',PYTHONIOENCODING='utf-8',PYTHONDONTWRITEBYTECODE='1')
     if prepare_media:
         subprocess.run([str(exe),'--prepare'],env=env,cwd=root,timeout=1000,check=True)
-    else:
+    elif not all((root/name).is_file() for name in ['tools/ffmpeg/bin/ffmpeg.exe','tools/ffmpeg/bin/ffprobe.exe',
+            'assets/fonts/Oswald/Oswald-Regular.ttf','assets/fonts/SourceHanSans/SourceHanSansCN-Regular.otf']):
         raise ValueError('Fresh desktop tests require explicit --prepare-media consent for the media downloads')
     # Only Windows system tools remain on PATH; core Python and Node must be bundled.
     windir=Path(os.environ['WINDIR'])

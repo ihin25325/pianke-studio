@@ -5,6 +5,19 @@ const titles={todo:'待制作',working:'处理中',review:'待验收成片',done
 const taskLabels={queued:'等待处理',searching:'检索素材',downloading:'下载素材',analyzing:'分析画面 / 智能选片',analyzed:'选片分析完成',transcribing:'识别 / 翻译字幕',rendering:'生成视频',completed:'已完成',failed:'制作失败',needs_review:'待确认素材',links_ready:'链接已收集',downloaded:'素材已下载',skipped:'配件跳过 · 未制作'};
 const state={view:'todo',page:1,q:'',batch:'',selected:new Set(),data:null,import:null,detail:null,loading:false};
 let toastTimer,searchTimer,linkSearchTimer;
+const failureSeen=new Map();let failuresInitialized=false;
+function diagnosisHTML(d){return `<strong>${esc(d.cause)}</strong><p>${esc(d.action)}</p><small>${d.source==='deepseek'?'DeepSeek 辅助诊断（建议，非已修复）':'本地故障诊断'}${d.cloud_note?' · '+esc(d.cloud_note):''}</small><details><summary>技术详情</summary><pre>${esc(d.technical||'')}</pre></details>`;}
+function failureNotice(title,d,pid=''){
+  let notice=$('failure-notice');if(!notice){notice=document.createElement('section');notice.id='failure-notice';notice.className='failure-notice';notice.setAttribute('role','alert');document.querySelector('main').prepend(notice);}
+  notice.hidden=false;notice.innerHTML=`<div><b>${esc(title)}</b>${diagnosisHTML(d)}</div><div class="row-actions">${pid?`<button data-action="detail" data-id="${esc(pid)}">查看并处理</button>`:''}<button type="button" id="dismiss-failure">我知道了</button></div>`;
+  $('dismiss-failure').onclick=()=>notice.hidden=true;
+  toast(d.cause+'；'+d.action,true);
+}
+function observeFailures(events){
+  for(const event of events||[]){const key=JSON.stringify(event.diagnosis||event.message),old=failureSeen.get(event.task_id);failureSeen.set(event.task_id,key);
+    if(failuresInitialized&&old!==key){const d=event.diagnosis||{cause:'本次制作未完成',action:event.message,source:'local'};failureNotice(event.title,d,event.product_id);}}
+  failuresInitialized=true;
+}
 async function api(path,data){
   const response=await fetch(path,data===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const value=await response.json();if(!response.ok||value.error)throw Error(value.error||'请求失败，请稍后重试。');return value;
@@ -22,6 +35,7 @@ function updateSelection(){
   document.querySelectorAll('[data-select]').forEach(input=>input.checked=state.selected.has(input.dataset.select));
 }
 function renderBoard(data){
+  observeFailures(data.failure_events);
   window.Downloads?.counts(data.download_count);
   document.querySelectorAll('[data-count]').forEach(el=>el.textContent=(data.counts[el.dataset.count]||0).toLocaleString());
   document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('selected',el.dataset.view===state.view));
@@ -78,6 +92,7 @@ async function openDetail(pid){
   show('detail-dialog');
   if(window.Review){$('detail-body').insertAdjacentHTML('afterbegin',Review.render(data));$('detail-body').querySelectorAll('[data-action="redo"],[data-action="render"]').forEach(button=>button.hidden=true);Review.mount(data,openDetail,toast);}
   if(window.StudioUI)$('detail-body').insertAdjacentHTML('afterbegin',StudioUI.detail(data));
+  if(p.diagnosis)$('detail-body').insertAdjacentHTML('afterbegin',`<section class="failure-notice" role="alert">${diagnosisHTML(p.diagnosis)}</section>`);
 }
 function importStatus(text,error=false){$('import-status').textContent=text;$('import-status').classList.toggle('error',error);}
 function importPayload(){return {token:state.import.token,sheet:$('import-sheet').value,rule:$('import-rule').value,include_hidden:$('import-hidden').checked,mapping:Object.fromEntries([...document.querySelectorAll('[data-column]')].map(s=>[s.dataset.column,Number(s.value)]))};}

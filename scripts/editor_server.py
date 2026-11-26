@@ -308,6 +308,9 @@ class Editor:
 
     def update(self, task, **changes):
         with self.lock:
+            if changes.get('status') in {'failed','needs_review'}:
+                from failure_diagnosis import explain
+                changes.setdefault('diagnosis',explain(changes.get('message',task.get('message','')),task.get('status','')))
             task.update(changes, updated_at=now())
             self.save()
 
@@ -947,7 +950,15 @@ class Editor:
                 else:
                     self.recognize(speech_task,ROOT/'configs'/('task_'+speech_task['id']+'.json'),speech_task['transcription']['requested_language'],target=speech_task['transcription'].get('requested_target','original'))
             except Exception as exc:
-                if task: self.update(task,status='failed',message=str(exc)[-1500:],progress=0)
+                if task:
+                    self.update(task,status='failed',message=str(exc)[-1500:],progress=0)
+                    diagnosis=task['diagnosis']
+                    if diagnosis['code']=='unknown':
+                        try:
+                            diagnosis=self.connections.explain_failure(diagnosis)
+                        except Exception:
+                            diagnosis=dict(diagnosis,cloud_note='DeepSeek 诊断未完成，以上为本地提示；没有自动重试。')
+                        self.update(task,diagnosis=diagnosis)
             finally:
                 self.worker_busy=False
                 self.wake.set()

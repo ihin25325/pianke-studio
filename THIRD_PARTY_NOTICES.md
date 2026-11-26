@@ -8,8 +8,9 @@ The Windows desktop preview is a separate binary distribution. It includes
 official embeddable CPython and Node, plus pinned Pillow, yt-dlp and pip wheels.
 Their license files and distribution metadata are retained in the bundle;
 archive origins, versions and SHA256 values are recorded in bundle-manifest.json.
-FFmpeg, fonts and models are not bundled: FFmpeg/fonts are downloaded to the
-user's own writable directory after first-run consent. Desktop artifacts are
+All selectable fonts are included in new desktop builds, with verified hashes
+and their SIL OFL notices. FFmpeg and optional models are not bundled by the
+base builder: FFmpeg is downloaded after first-run consent. Desktop artifacts are
 not the same as the MIT-only source ZIP.
 
 | Component | Upstream / license information | How obtained |

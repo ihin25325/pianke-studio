@@ -1,7 +1,7 @@
 """Build a filtered Windows portable bundle; no system Python or PATH changes.
 
 Private CPython and Node archives come only from pinned official HTTPS origins.
-FFmpeg/fonts are downloaded by the user's first-run consent, not redistributed.
+Verified OFL font families are bundled; FFmpeg remains a first-run download.
 """
 import argparse
 from datetime import datetime
@@ -58,7 +58,7 @@ def unpack(archive,destination,expected):
             if name.is_absolute() or '..' in name.parts or chr(92) in row.orig_filename or ':' in row.filename or normalized in seen or row.file_size>250*1024*1024 or (row.external_attr>>16)&0o170000==0o120000:
                 raise ValueError('Unsafe or duplicate archive entry')
             seen.add(normalized)
-        if sum(r.file_size for r in source.infolist())>600*1024*1024:raise ValueError('Archive expands beyond limit')
+        if sum(r.file_size for r in source.infolist())>1024*1024*1024:raise ValueError('Archive expands beyond limit')
         source.extractall(destination)
 
 
@@ -87,6 +87,36 @@ def inventory(root):
             for p in sorted(root.rglob('*')) if p.is_file() and p.name!='bundle-manifest.json']
 
 
+def bundle_fonts(destination,root=ROOT):
+    """Explicit font allowlist with recorded hashes and OFL, never copy render cache."""
+    from product_render import PRIVATE_FONTS
+    expected={}
+    for name in ('font_manifest.json','premium_font_manifest.json'):
+        file=root/'assets/fonts'/name
+        if not file.is_file():raise ValueError('完整字体清单缺失；请先运行 setup.ps1 -AllFonts。')
+        for family in json.loads(file.read_text(encoding='utf-8-sig'))['families']:
+            for row in family.get('fonts',family.get('files',[])):
+                expected[row['file'].replace('\\','/')]=row['sha256']
+    paths=sorted({path.relative_to(ROOT) for pair in PRIVATE_FONTS.values() for path in pair})
+    records=[]
+    for rel in paths:
+        file=root/rel;sha=expected.get(rel.as_posix())
+        if not file.is_file() or not sha or digest(file)!=sha:
+            raise ValueError('字体缺失或校验失败：'+rel.as_posix()+'；请先运行 setup.ps1 -AllFonts。')
+        license=file.parent/'OFL.txt'
+        if not license.is_file() or 'OPEN FONT LICENSE' not in license.read_text(encoding='utf-8-sig').upper():
+            raise ValueError('Font OFL notice missing: '+rel.as_posix())
+        records.append({'path':rel.as_posix(),'sha256':sha,'license':license.relative_to(root).as_posix()})
+    # Validate everything before writing; never overwrite user or build assets silently.
+    for rel in sorted({Path(r['path']) for r in records}|{Path(r['license']) for r in records}):
+        target=destination/rel
+        if target.exists():
+            if digest(target)!=digest(root/rel):raise ValueError('Existing font/notice differs: '+str(rel))
+        else:
+            target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/rel,target)
+    return records
+
+
 def assert_clean(root):
     banned={'data','work','cache','outputs','sources','models','.git','.venv','dist'}
     for p in root.rglob('*'):
@@ -110,6 +140,7 @@ def build(destination=None):
     for file in files:
         rel=file.relative_to(ROOT)
         target=bundle/rel;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(file,target)
+    fonts=bundle_fonts(bundle)
     compile_launcher(bundle)
     settings=json.loads(LOCK.read_text(encoding='utf-8'))
     cache=ROOT/'cache/windows-build';cache.mkdir(parents=True,exist_ok=True)
@@ -148,7 +179,8 @@ def build(destination=None):
     assert_clean(bundle)
     manifest={'version':VERSION,'python':py,'node':dict(node,sha256=matches[0]),
               'wheels':[{'name':p.name,'sha256':digest(p)} for p in selected],
-              'note':'FFmpeg and fonts are first-run official downloads, not bundled binaries. No API keys/models/business data.',
+              'fonts':fonts,
+              'note':'All selectable OFL fonts are included. FFmpeg remains a verified first-run download. No API keys/models/business data.',
               'files':inventory(bundle)}
     (bundle/'bundle-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
     archive=parent/('PiankeStudio-'+VERSION+'-windows-x64-portable.zip')

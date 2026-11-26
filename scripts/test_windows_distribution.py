@@ -82,6 +82,19 @@ class WindowsDistributionTests(unittest.TestCase):
         (clean/'configs/defaults.json').write_text('{}')
         build.assert_clean(clean)
 
+    def test_full_font_bundle_and_tampering(self):
+        target=self.root/'full-fonts'
+        records=build.bundle_fonts(target)
+        from product_render import PRIVATE_FONTS
+        expected={p.relative_to(app.ROOT).as_posix() for pair in PRIVATE_FONTS.values() for p in pair}
+        self.assertEqual({r['path'] for r in records},expected)
+        for row in records:
+            self.assertEqual(build.digest(target/row['path']),row['sha256'])
+            self.assertTrue((target/row['license']).is_file())
+        build.bundle_fonts(target)  # Identical assets are safe to reuse.
+        (target/records[0]['path']).write_bytes(b'tampered')
+        with self.assertRaises(ValueError):build.bundle_fonts(target)
+
     def test_launcher_compile_and_no_foreign_process_stop(self):
         if os.name!='nt':self.skipTest('Windows .NET launcher')
         root=self.root/'compiled'

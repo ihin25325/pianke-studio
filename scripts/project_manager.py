@@ -184,10 +184,14 @@ class ProjectManager:
         elif latest and latest['status']=='analyzed': status='ready';reason='智能选片已完成，可预览并采用生成'
         source=product.get('source_url') or next((t['selected_url'] for t in reversed(tasks) if t.get('selected_url')),'')
         current=good[-1] if good else None
+        diagnosis=None
+        if latest and status in {'failed','needs_review'}:
+            from failure_diagnosis import explain
+            diagnosis=copy.deepcopy(latest.get('diagnosis') or explain(reason))
         approval=product.get('approval') if current and product.get('approval',{}).get('task_id')==current['id'] else None
         return {key:product.get(key,'') for key in ('id','product_id','title','product_url','existing_video','created_at','batch_ids','search_name','clip','product_image')} | {
             'status':status,'status_label':('手动跳过' if skipped['source']=='manual' else '配件跳过') if skipped and status=='done' else LABELS[status],'message':reason,'source_url':source,'version_count':len(good),
-            'task_count':len(tasks),'current_task_id':current['id'] if current else '',
+            'task_count':len(tasks),'current_task_id':current['id'] if current else '', 'diagnosis':diagnosis,
             'latest_task_id':latest['id'] if latest else '', 'output_url':current.get('output_url','') if current else '',
             'cover_url':current.get('cover_url','') if current else '',
             'approval':copy.deepcopy(approval),'needs_approval':bool(current and (not approval or approval['decision']!='approved')),
@@ -219,6 +223,9 @@ class ProjectManager:
                 'batches':copy.deepcopy(list(reversed(self.e.state['imports']))),'settings':copy.deepcopy(self.e.state['settings']),
                 'paused':self.e.state['paused'],'worker_busy':self.e.worker_busy,'storage_root':str(ROOT),
                 'task_map':{t['id']:t.get('board_product_id') for t in self.e.state['tasks']},
+                'failure_events':[{'task_id':t['id'],'product_id':t.get('board_product_id'),'title':t.get('title',''),
+                    'diagnosis':copy.deepcopy(t.get('diagnosis')),'message':t.get('message','')}
+                    for t in self.e.state['tasks'] if t['status'] in {'failed','needs_review'}][-30:],
                 'speech_ready':__import__('speech_subtitles').ready(),'translation_ready':__import__('chinese_translation').ready()}
 
     def detail(self,pid):

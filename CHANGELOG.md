@@ -2,6 +2,12 @@
 
 ## Unreleased — clearer production workspace
 
+- Persistent failure alerts and actionable local explanations without navigating
+  away; opted-in DeepSeek text diagnosis for unknown worker errors, with redaction,
+  existing call limits, usage accounting and offline fallback.
+- Windows builds now require and bundle all 22 selectable font files with hashes
+  and OFL notices, instead of exposing styles whose fonts are absent.
+
 - Desktop tool sidebar, compact import area and actionable next-step guidance.
 - Persistent batch actions, search shortcut (`/`), Enter-to-add and mobile product cards.
 - Subtle dialog, progress and view transitions with reduced-motion support.
