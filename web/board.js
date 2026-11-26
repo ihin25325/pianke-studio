@@ -240,4 +240,5 @@ $('link-product-search').addEventListener('input',()=>{clearTimeout(linkSearchTi
 for(const type of ['dragenter','dragover'])$('dropzone').addEventListener(type,e=>{e.preventDefault();$('dropzone').classList.add('dragging');});
 for(const type of ['dragleave','drop'])$('dropzone').addEventListener(type,e=>{e.preventDefault();$('dropzone').classList.remove('dragging');if(type==='drop')upload(e.dataTransfer.files[0]);});
 $('detail-dialog').addEventListener('close',()=>{state.detail=null;state.detailRequest=(state.detailRequest||0)+1;window.Review?.close();$('detail-body').querySelectorAll('video').forEach(video=>video.pause());});
-window.addEventListener('hashchange',()=>{refresh();if(location.hash==='#storage')action('storage').catch(e=>toast(e.message,true));});refresh().then(()=>{if(location.hash==='#storage')action('storage').catch(e=>toast(e.message,true));});setInterval(()=>{if(!document.hidden)refresh();},3000);
+function openHashTool(){const tool={'#storage':'storage','#downloads':'downloads'}[location.hash];if(tool)action(tool).catch(e=>toast(e.message,true));}
+window.addEventListener('hashchange',()=>{refresh();openHashTool();});refresh().then(openHashTool);setInterval(()=>{if(!document.hidden)refresh();},3000);

@@ -3,17 +3,24 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>字体与排版 · 片刻</title>
-  <link rel="stylesheet" href="/web/style.css"><link rel="stylesheet" href="/web/typography.css">
+  <link rel="stylesheet" href="/web/style.css">
   <link rel="stylesheet" href="/web/speech.css">
   <link rel="stylesheet" href="/web/font-library.css"><link rel="stylesheet" href="/web/studio.css">
+  <link rel="stylesheet" href="/web/typography.css">
   <script src="/web/typography.js" defer></script>
   <script src="/web/typography-presets.js" defer></script>
 </head>
-<body>
+<body class="template-workspace">
+  <aside class="template-sidebar" aria-label="工作台导航">
+    <a class="template-brand" href="/"><span>▰</span>片刻 Studio</a>
+    <small>工作空间</small><a href="/">商品工作台</a>
+    <small>制作工具</small><a href="/#downloads">已下载成片</a><a class="selected" href="/typography" aria-current="page">批量模板 · 字体与画面</a><a href="/#storage">保存路径</a><a href="/api-settings">API 接入</a><a href="/sources">国内外素材</a><a href="/brand-assets">品牌 Logo</a>
+    <p>● 本地运行<br><small>修改只用于新任务，原片不变</small></p>
+  </aside>
   <div class="page-shell type-shell">
-    <header class="topbar"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span class="brand-name">片刻 <span class="studio-brand-en">Studio</span></span><span class="brand-caption">字体与排版</span></a><a class="back-link" href="/">← 返回工作台</a></header>
+    <header class="topbar"><span>工作空间 / 批量模板</span><a class="back-link" href="/">返回商品工作台 →</a></header>
     <main>
-      <div class="type-heading"><div><p class="eyebrow">TYPE & LAYOUT</p><h1>字体与排版</h1><p>编辑文字，挑选字体，在左侧看实际成片效果。</p></div><span class="mode-pill" id="mode-label">批量默认样式</span></div>
+      <div class="type-heading"><div><p class="eyebrow">BATCH TEMPLATE</p><h1>批量模板</h1><p>先定画面比例，再调整字体。预览与成片使用同一套设置。</p></div><span class="mode-pill" id="mode-label">批量默认样式</span></div>
       <div class="type-message" id="message" role="status" hidden></div>
       <div class="type-workspace">
         <section class="preview-panel" aria-labelledby="preview-heading">
@@ -24,6 +31,9 @@
         </section>
         <section class="type-controls panel" aria-labelledby="controls-heading">
           <div class="controls-top"><h2 id="controls-heading">调整文字样式</h2><span id="save-state">加载中</span></div>
+          <section class="copy-section"><div class="copy-heading"><h3>画面与裁剪</h3><span>默认保留原画面，不拉伸</span></div><div class="copy-row">
+            <div class="field"><label for="output-ratio">成片比例</label><select id="output-ratio"><option value="3:4">3:4 商品展示 · 1080×1440</option><option value="9:16">9:16 竖屏 · 1080×1920</option><option value="1:1">1:1 方形 · 1080×1080</option><option value="16:9">16:9 横屏 · 1920×1080</option></select></div>
+            <div class="field"><label for="video-fit">中间素材适配</label><select id="video-fit"><option value="contain">完整保留 · 必要时留边</option><option value="cover">居中裁满 · 可能裁掉边缘</option></select></div></div><p class="save-help">比例决定整个成片尺寸；适配方式只影响中间视频，Logo 与文字不裁切。居中裁满不是主体追踪，请在预览确认商品没有被裁掉。</p></section>
           <div id="font-preset-bar" class="font-preset-bar" aria-label="字体风格搭配"></div>
           <p class="save-help">品牌 Logo 模式开启时，上方品牌用图片显示，品牌字号和位置滑块仍可调节；要改回品牌文字字体，请到 <a href="/brand-assets">品牌素材库</a> 关闭 Logo。型号与简介字体不受影响。</p>
           <div class="field"><label for="editing-target">正在编辑</label><select id="editing-target"><option value="">批量默认样式</option></select></div>

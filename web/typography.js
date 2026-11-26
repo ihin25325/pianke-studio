@@ -13,7 +13,8 @@ async function api(path,body){
 }
 function message(text,error=false){$("message").textContent=text;$("message").className="type-message"+(error?" is-error":"");$("message").hidden=false;}
 function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
-function values(){const result={subtitle_align:$("subtitle-align").value,subtitle_y:Number($("subtitle-y").value)};for(const [section] of sections){const f=fields[section];result[section+"_font"]=f.font.value;result[section+"_scale"]=Number(f.scale.value)/100;result[section+"_bold"]=f.bold.checked;result[section+"_color"]=f.color.value;result[section+"_offset"]=Number(f.offset.value);}return result;}
+function values(){const result={output_ratio:$("output-ratio").value,video_fit:$("video-fit").value,subtitle_align:$("subtitle-align").value,subtitle_y:Number($("subtitle-y").value)};for(const [section] of sections){const f=fields[section];result[section+"_font"]=f.font.value;result[section+"_scale"]=Number(f.scale.value)/100;result[section+"_bold"]=f.bold.checked;result[section+"_color"]=f.color.value;result[section+"_offset"]=Number(f.offset.value);}return result;}
+function canvasSize(){const [w,h]=$("output-ratio").value.split(':').map(Number);$("preview-canvas").style.aspectRatio=w+' / '+h;$("preview-canvas").style.maxWidth='min(100%, calc(74vh * '+(w/h)+'))';}
 function textValues(){return {brand_title:$("brand-text").value.trim(),product_title:$("title-text").value.trim(),description:$("description-text").value.trim()};}
 function subtitleValues(){return {enabled:$("subtitles-enabled").checked,language:$("speech-language").value,target:$("subtitle-target").value,srt:taskId?$("subtitle-srt").value:""};}
 function targetLabel(){ $("recognize-speech").textContent=$("subtitle-target").value==="zh"?"识别并翻译成中文":"识别原语言字幕"; }
@@ -22,6 +23,7 @@ function labels(){for(const [section] of sections){const f=fields[section];f.sca
 function changed(){if(loading)return;dirty=true;sequence++;$("save-state").textContent="尚未保存";$("preview-status").textContent="等待更新预览…";labels();$("result-link").hidden=true;clearTimeout(timer);timer=setTimeout(preview,650);}
 function fillStyle(style){for(const [section] of sections){const f=fields[section];f.font.value=style[section+"_font"];f.scale.value=Math.round(style[section+"_scale"]*100);f.bold.checked=style[section+"_bold"];f.color.value=style[section+"_color"];f.offset.value=style[section+"_offset"];}$("subtitle-align").value=style.subtitle_align || "center";$("subtitle-y").value=style.subtitle_y ?? 994;$("subtitle-y-slider").value=$("subtitle-y").value;labels();}
 function createControls(){
+  $("output-ratio").value=current.style.output_ratio||'3:4';$("video-fit").value=current.style.video_fit||'contain';canvasSize();
   for(const [section,label] of sections){
     const panel=node("div");panel.id="panel-"+section;panel.setAttribute("role","tabpanel");panel.setAttribute("aria-labelledby","tab-"+section);panel.hidden=section!=="title";
     const wrap=node("div");wrap.className="field";const fontLabel=node("label",label+"字体");fontLabel.htmlFor=section+"-font";const select=node("select");select.id=section+"-font";for(const choice of current.fonts){const option=node("option",choice.label);option.value=choice.value;select.append(option);}wrap.append(fontLabel,select);panel.append(wrap);
@@ -48,6 +50,7 @@ async function preview(){
     image.src=data.url;
     $("layout-warning").textContent=(data.warnings || []).join(" ");$("layout-warning").hidden=!data.warnings?.length;
     $("preview-help").textContent=data.using_sample?"使用示例原片预览文字，修改后自动更新。":"使用这条视频的原始素材预览，导出采用相同排版。";
+    if(data.placeholder)$("preview-help").textContent='当前使用本地示意画面预览排版，不是商品实拍。选择已下载素材的视频后，可预览实际商品。';
     if(data.speech_preview_kind==="sample")$("preview-help").textContent+=" 当前是位置示例，不会写入成片；实际加字幕需勾选语音字幕开关。";
     else if(data.speech_preview)$("preview-help").textContent+=" 当前展示第一句语音字幕。";
   }catch(error){if(request!==sequence)return;$("preview-canvas").classList.remove("is-loading");$("preview-status").textContent="预览未完成";message(error.message,true);}
@@ -90,6 +93,7 @@ async function load(){
 }
 for(const [section] of sections){$("tab-"+section).addEventListener("click",()=>switchTab(section));$("tab-"+section).addEventListener("keydown",event=>{if(!["ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();const i=sections.findIndex(item=>item[0]===section),next=sections[(i+(event.key==="ArrowRight"?1:2))%3][0];switchTab(next);$("tab-"+next).focus();});}
 for(const id of ["brand-text","title-text","description-text"])$(id).addEventListener("input",changed);
+for(const id of ['output-ratio','video-fit'])$(id).addEventListener('change',()=>{canvasSize();changed();});
 for(const id of ["subtitles-enabled","speech-language","subtitle-srt"])$(id).addEventListener("input",changed);
 $("subtitle-align").addEventListener("change",changed);
 $("subtitle-sample").addEventListener("change",()=>{sequence++;clearTimeout(timer);preview();});
@@ -103,7 +107,7 @@ $("recognize-speech").addEventListener("click",async()=>{
   catch(error){setSpeechBusy(false);$("speech-status").textContent=error.message;}
 });
 $("editing-target").addEventListener("change",()=>{const value=$("editing-target").value;location.href="/typography"+(value?"?task="+encodeURIComponent(value):"");});
-$("reset-style").addEventListener("click",()=>{if(!current)return;fillStyle(current.defaults);changed();});
+$("reset-style").addEventListener("click",()=>{if(!current)return;fillStyle(current.defaults);$("output-ratio").value=current.defaults.output_ratio||'3:4';$("video-fit").value=current.defaults.video_fit||'contain';canvasSize();changed();});
 $("save-default").addEventListener("click",async()=>{
   if(busy || !current)return;lock(true);
   try{const data=await api("/api/typography",{style:values(),subtitles:{enabled:$("subtitles-enabled").checked,language:$("speech-language").value,target:$("subtitle-target").value}});dirty=false;$("save-state").textContent="已保存为默认样式";message(data.message);}

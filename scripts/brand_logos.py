@@ -205,7 +205,9 @@ def overlay(config,destination):
     if image is None:return None
     prefs=config.get('typography',{});scale=float(prefs.get('brand_scale',1));offset=float(prefs.get('brand_offset',0))
     width=min(820,max(150,520*scale));height=min(240,max(60,150*scale));center=max(55+height/2,min(385-height/2,228+offset))
-    canvas=Image.new('RGBA',(1080,1440));place(canvas,image,(540-width/2,center-height/2,width,height))
+    from video_layout import geometry
+    g=geometry(config);width*=g['font_scale'];height*=g['font_scale'];center*=g['factor']
+    canvas=Image.new('RGBA',(1080,g['logical_height']));place(canvas,image,(540-width/2,center-height/2,width,height))
     canvas.save(destination);return Path(destination)
 
 

@@ -551,6 +551,21 @@ class Editor:
         self.wake.set()
         return {'ok':True,'task_id':task['id'],'message':'新版已加入队列，原成片仍然保留。'}
 
+    def template_sample_source(self):
+        """An absent optional demo must not break the default-style editor."""
+        existing=renderer.resolve_input(self.sample.get('source'))
+        if existing and existing.is_file():return existing
+        folder=ROOT/'work/template_sample';source=folder/'source.mp4'
+        with self.preview_lock:
+            if not source.is_file():
+                folder.mkdir(parents=True,exist_ok=True)
+                partial=folder/('sample_'+uuid.uuid4().hex+'.mp4')
+                subprocess.run([str(renderer.FFMPEG),'-v','error','-nostdin','-n','-f','lavfi','-i',
+                    'color=c=0x24324a:s=1280x720:r=30:d=2,drawgrid=w=160:h=120:t=1:c=0x354966,drawbox=x=480:y=160:w=320:h=400:c=0x4e709e:t=fill',
+                    '-c:v','libx264','-pix_fmt','yuv420p',str(partial)],check=True,timeout=30,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+                partial.rename(source)
+        return source
+
     def preview_typography(self,payload):
         style=normalize_style(payload.get('style'))
         text=normalize_text(payload.get('text'))
@@ -559,7 +574,7 @@ class Editor:
         task=state['task']
         source=self.existing_source(source_id(task['selected_url'])) if task and task.get('selected_url') else None
         using_sample=source is None
-        source=source or renderer.resolve_input(self.sample['source'])
+        source=source or self.template_sample_source()
         config=dict(self.sample,typography=style,**{'brand_title':text['brand_title'],'product_title':text['product_title']},
                     description_lines=split_description(text['description']),text_scale=state['text_scale'])
         self.logos.apply(config)
@@ -598,7 +613,7 @@ class Editor:
                     (folder/'overlay.ass').write_text(overlay,encoding='utf-8-sig')
                     import brand_logos
                     brand_overlay=brand_logos.overlay(config,folder/'brand_logo.png')
-                    (folder/'preview.ffscript').write_text(renderer.make_graph([(0,1)],None,fade_out_seconds=0,brand_index=1 if brand_overlay else None),encoding='utf-8')
+                    (folder/'preview.ffscript').write_text(renderer.make_graph([(0,1)],None,fade_out_seconds=0,brand_index=1 if brand_overlay else None,layout=config),encoding='utf-8')
                     partial=folder/'preview.partial.png'
                     preview_command=[str(renderer.FFMPEG),'-hide_banner','-loglevel','error','-nostdin','-y','-ss',str(preview_at),'-i',str(source)]
                     if brand_overlay:preview_command+=['-loop','1','-i',str(brand_overlay)]
@@ -614,7 +629,7 @@ class Editor:
         if using_sample and task:
             warnings.append('此商品素材尚未就绪，当前用示例画面预览文字。')
         return {'ok':True,'url':'/preview/'+key+'.png','warnings':warnings,'layout':layout.get('boxes',{}),'using_sample':using_sample,
-                'speech_preview':bool(cues),'speech_preview_kind':speech_preview_kind}
+                'placeholder':source.parent.name=='template_sample','speech_preview':bool(cues),'speech_preview_kind':speech_preview_kind}
 
     def transcript_state(self,task_id):
         with self.lock:
@@ -901,7 +916,9 @@ class Editor:
                 config['translation']=task['transcription'].get('translation')
                 config['original_subtitle_srt']=task['transcription'].get('original_srt','')
             config_file.write_text(json.dumps(config,ensure_ascii=False,indent=2),encoding='utf-8')
-        self.update(task,status='rendering',progress=40,message='正在排版、压缩并导出 1080×1440 成片…')
+        from video_layout import geometry
+        canvas=geometry(config)
+        self.update(task,status='rendering',progress=40,message=f'正在排版、压缩并导出 {canvas["width"]}×{canvas["height"]} 成片…')
         output_path=None
         def progress(line):
             nonlocal output_path

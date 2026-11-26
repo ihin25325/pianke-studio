@@ -23,6 +23,7 @@ for section,face,bold,color in [
     DEFAULT_STYLE.update({f'{section}_font':face,f'{section}_scale':1.0,
                           f'{section}_bold':bold,f'{section}_color':color,f'{section}_offset':0})
 DEFAULT_STYLE.update(subtitle_align='center',subtitle_y=994)
+DEFAULT_STYLE.update(output_ratio='3:4',video_fit='contain')
 
 
 def normalize_style(value,base=None):
@@ -34,6 +35,8 @@ def normalize_style(value,base=None):
     if base is not None:
         style.update(base)
     style.update(value)
+    from video_layout import geometry
+    geometry(style)
     for section in ('brand','title','description'):
         if style[f'{section}_font'] not in {item['value'] for item in FONT_CHOICES}:
             raise ValueError('请选择已下载的字体。')

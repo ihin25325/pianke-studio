@@ -390,7 +390,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 layout_info['warnings'].append('语音字幕可能与品牌、标题或商品类别重叠，请调整字幕上下位置。')
             if speech_layout.get('clipped'):
                 layout_info['warnings'].append('语音字幕较长，部分文字会省略，建议在 SRT 中拆成更短的时间段。')
-    return header + events
+    from video_layout import transform_ass
+    return transform_ass(header+events,config)
 
 
 def ass_color(value: str) -> str:
@@ -398,7 +399,9 @@ def ass_color(value: str) -> str:
     return color[4:6]+color[2:4]+color[0:2]
 
 
-def make_graph(parts: list[tuple[float, float]], audio_index: int | None, fade_out_seconds: float = 1.0, cover_index: int | None = None, cover_hold: float = .6, brand_index: int | None = None) -> str:
+def make_graph(parts: list[tuple[float, float]], audio_index: int | None, fade_out_seconds: float = 1.0, cover_index: int | None = None, cover_hold: float = .6, brand_index: int | None = None, layout: dict | None = None) -> str:
+    from video_layout import geometry
+    g=geometry(layout);h=g['video_height'];canvas=g['logical_height']
     if isinstance(fade_out_seconds,bool) or not isinstance(fade_out_seconds,(int,float)) or not math.isfinite(fade_out_seconds) or not 0<=fade_out_seconds<=3:
         raise ValueError('fade_out_seconds must be between 0 and 3.')
     total=sum(end-start for start,end in parts)
@@ -422,20 +425,25 @@ def make_graph(parts: list[tuple[float, float]], audio_index: int | None, fade_o
         graph.append("".join(joined) + f"concat=n={len(parts)}:v=1:a={audio_count}[vjoin]" + ("[ajoin]" if audio_count else ""))
         video_name, audio_name = "vjoin", "ajoin"
     if cover_index is not None and (not isinstance(cover_hold,(int,float)) or not math.isfinite(cover_hold) or not .034<=cover_hold<=2):raise ValueError('cover_hold must be 0.034–2 seconds.')
-    graph.append(
-        f"[{video_name}]scale=1080:608:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-        "pad=1080:608:(ow-iw)/2:(oh-ih)/2:black,setsar=1,"
-        "pad=1080:1440:0:410:black,fps=30,subtitles=overlay.ass:fontsdir=../../../assets/fonts/render"+("[vbrandbase]" if brand_index is not None else "[vbase]" if cover_index is not None else tail+"[vout]")
-    )
+    fit=(f'scale=1080:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=1080:{h}' if g['fit']=='cover' else
+         f'scale=1080:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:{h}:(ow-iw)/2:(oh-ih)/2:black')
+    graph.append(f'[{video_name}]{fit},setsar=1,pad=1080:{canvas}:0:{g["video_y"]}:black,fps=30,subtitles=overlay.ass:fontsdir=../../../assets/fonts/render'+("[vbrandbase]" if brand_index is not None else "[vbase]" if cover_index is not None else tail+"[vout]"))
     if brand_index is not None:
         graph.append(f'[{brand_index}:v:0]format=rgba[brandpic]')
         graph.append('[vbrandbase][brandpic]overlay=0:0:eof_action=repeat'+('[vbase]' if cover_index is not None else tail+'[vout]'))
     if cover_index is not None:
-        graph.append(f'[{cover_index}:v:0]scale=1080:1440,setsar=1,format=rgba[coverpic]')
+        graph.append(f'[{cover_index}:v:0]scale=1080:{canvas}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1080:{canvas}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=rgba[coverpic]')
         graph.append(f"[vbase][coverpic]overlay=0:0:enable='lt(t,{min(total,cover_hold):.6f})':eof_action=repeat"+tail+'[vout]')
     if audio_index is not None:
         audio_tail=f'afade=t=out:st={max(0,total-fade):.6f}:d={fade:.6f}' if fade else 'anull'
         graph.append(f"[{audio_name}]{audio_tail}[aout]")
+    if g['width']!=1080:
+        graph=[line.replace('[vout]','[vlogical]') for line in graph]
+        graph.append(f'[vlogical]scale={g["width"]}:{g["height"]}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={g["width"]}:{g["height"]}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[vout]')
+    # JPEG covers can propagate full-range yuvj420p despite the encoder flag.
+    # Explicitly normalize range so MP4 output remains the promised yuv420p.
+    graph=[line.replace('[vout]','[vformatted]') for line in graph]
+    graph.append('[vformatted]scale=out_range=tv,format=yuv420p,setparams=range=limited[vout]')
     return ";\n".join(graph) + "\n"
 
 
@@ -494,12 +502,12 @@ def run_encode(command: list[str], job_dir: Path, log, seconds: float) -> None:
         raise
 
 
-def validate_output(path: Path, expected_duration: float, audio_expected: bool) -> dict:
+def validate_output(path: Path, expected_duration: float, audio_expected: bool, expected_size=(1080,1440)) -> dict:
     info = probe(path)
     video = stream(info, "video")
     audio = stream(info, "audio")
-    if not video or (video.get("width"), video.get("height")) != (1080, 1440):
-        raise RuntimeError("Output validation failed: expected 1080 x 1440 video.")
+    if not video or (video.get("width"), video.get("height")) != tuple(expected_size):
+        raise RuntimeError(f"Output validation failed: expected {expected_size[0]} x {expected_size[1]} video.")
     actual = duration(info)
     if actual > 90.08 or abs(actual - expected_duration) > 0.25:
         raise RuntimeError(f"Output duration mismatch: expected {expected_duration:.3f}, actual {actual:.3f}.")
@@ -517,6 +525,8 @@ def validate_output(path: Path, expected_duration: float, audio_expected: bool) 
 
 def render(config_path: Path, check_only: bool = False) -> int:
     config = read_json(config_path)
+    from video_layout import geometry
+    canvas=geometry(config);expected_size=(canvas['width'],canvas['height'])
     validate_style_fonts(config.get('typography') or {key:config.get(key,'') for key in ('brand_font','title_font','description_font')})
     for binary in (FFMPEG, FFPROBE):
         if not binary.is_file():
@@ -551,7 +561,7 @@ def render(config_path: Path, check_only: bool = False) -> int:
     cues=[dict(item,end=min(item['end'],total)) for item in cues if item['start']<total]
     if check_only:
         say(json.dumps({"source": str(source), "audio": str(external_audio) if external_audio else "embedded" if has_audio else None,
-                        "segments": parts, "output_duration": total, "output_size": [1080, 1440]}, ensure_ascii=False, indent=2))
+                        "segments": parts, "output_duration": total, "output_size": list(expected_size)}, ensure_ascii=False, indent=2))
         return 0
 
     stage_private_fonts(config)
@@ -577,7 +587,7 @@ def render(config_path: Path, check_only: bool = False) -> int:
     import brand_logos
     brand_overlay=brand_logos.overlay(config,job_dir/'brand_logo.png')
     brand_index=(1+int(bool(external_audio))+int(bool(cover))) if brand_overlay else None
-    (job_dir / "render.ffscript").write_text(make_graph(parts, audio_index, config.get('fade_out_seconds',1.0),cover_index,config.get('cover_hold',.6),brand_index), encoding="utf-8")
+    (job_dir / "render.ffscript").write_text(make_graph(parts, audio_index, config.get('fade_out_seconds',1.0),cover_index,config.get('cover_hold',.6),brand_index,config), encoding="utf-8")
     command = [str(FFMPEG), "-hide_banner", "-nostdin", "-n", "-loglevel", "info", "-threads", "4", "-i", str(source)]
     if external_audio:
         command += ["-i", str(external_audio)]
@@ -625,10 +635,10 @@ def render(config_path: Path, check_only: bool = False) -> int:
     try:
         with log_path.open("x", encoding="utf-8") as log:
             say(f"Product: {config.get('product_title')}")
-            say(f"Duration: {total:.2f} seconds; output: 1080 x 1440 (3:4)")
+            say(f"Duration: {total:.2f} seconds; output: {expected_size[0]} x {expected_size[1]} ({canvas['ratio']})")
             say(f"Log: {log_path}")
             run_encode(command, job_dir, log, total)
-            metadata["validation"] = validate_output(partial, total, has_audio)
+            metadata["validation"] = validate_output(partial, total, has_audio,expected_size)
             # Windows rename fails if the destination already exists. Never
             # overwrite a previous export or alter the original source media.
             if output.exists():

@@ -2,6 +2,10 @@
 
 ## Unreleased — clearer production workspace
 
+- Template page now shares workbench navigation and styling, with persistent
+  3:4/9:16/1:1/16:9 canvas and contain/center-crop settings used by both preview
+  and export. Missing demo media falls back to an explicitly labeled local graphic.
+
 - Single and batch UI downloads now deliver MP4 attachments directly; batches
   skip unavailable products, keep unique filenames and retain per-video receipts.
 
