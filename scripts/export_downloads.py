@@ -111,12 +111,33 @@ class ExportDownloads:
             'status':'missing' if job['status']=='ready' and not ready else job['status'],
             'message':'打包完成，已有下载记录；可再次下载。' if job.get('sent_at') and ready else job['message']}
 
+    def mp4_batch(self,payload):
+        ids=payload.get('ids')
+        if not isinstance(ids,list) or not 1<=len(ids)<=100 or any(not isinstance(p,str) for p in ids):
+            raise ValueError('请勾选 1–100 个商品，直接下载各商品最新 MP4。')
+        items=[];skipped=[];used=set()
+        with self.e.lock:
+            for pid in dict.fromkeys(ids):
+                try:
+                    product=self.e.board.product(pid)
+                    tid=self.e.board.view(product)['current_task_id']
+                    if not tid:raise ValueError('没有可下载成片；跳过或手动完成不算成片。')
+                    item,_=self.task_item(tid,used)
+                    items.append(self.issue_ticket(item))
+                except ValueError as exc:skipped.append({'id':pid,'message':str(exc)})
+        if not items:raise ValueError('所选商品都没有可下载的 MP4，请先制作。')
+        return {'ok':True,'items':items,'skipped':skipped,
+                'message':f'已准备 {len(items)} 个 MP4，跳过 {len(skipped)} 个商品。浏览器如询问，请允许下载多个文件；也可逐条点击下方链接。'}
+
+    def issue_ticket(self,item):
+        self.tickets={key:value for key,value in self.tickets.items() if time.time()-value['at']<86400}
+        token=uuid.uuid4().hex;self.tickets[token]={'item':item,'at':time.time()}
+        return {'task_id':item['task_id'],'download_url':'/export-download/'+token,'filename':item['filename']}
+
     def video_ticket(self,payload):
         with self.e.lock:
             item,_=self.task_item(payload.get('task_id'))
-            self.tickets={key:value for key,value in self.tickets.items() if time.time()-value['at']<86400}
-            token=uuid.uuid4().hex;self.tickets[token]={'item':item,'at':time.time()}
-            return {'ok':True,'download_url':'/export-download/'+token,'filename':item['filename']}
+            return {'ok':True,**self.issue_ticket(item)}
 
     def delivery(self,token):
         if not re.fullmatch('[a-f0-9]{32}',token):raise ValueError('下载链接无效。')

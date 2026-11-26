@@ -83,6 +83,22 @@ class BatchDownloadTests(unittest.TestCase):
             self.e.save_settings({'clip_start_seconds':5,'clip_end_seconds':10})
         self.assertEqual(self.e.state['settings'],before)
 
+    def test_mp4_batch_no_zip_skips_and_unique_names(self):
+        t,file=self.completed()
+        product=self.e.board.create('another','Neumann U87 Ai')
+        other,_=self.completed(product)
+        result=self.e.downloads.mp4_batch({'ids':[self.p['id'],product['id'],self.p['id'],'missing']})
+        self.assertEqual(len(result['items']),2);self.assertEqual(len(result['skipped']),1)
+        self.assertNotEqual(*[i['filename'] for i in result['items']])
+        self.assertFalse(self.e.downloads.folder.exists());self.assertEqual(self.e.state['export_batches'],[])
+        self.assertEqual(self.e.state['export_downloads'],[])
+        for item in result['items']:
+            delivered,name,items,kind=self.e.downloads.delivery(item['download_url'].split('/')[-1])
+            self.assertEqual(delivered.suffix,'.mp4');self.assertTrue(name.endswith('.mp4'));self.assertEqual(kind,'video')
+            self.assertEqual(items[0]['task_id'],item['task_id'])
+        for ids in ([],['x']*101,'bad'):
+            with self.assertRaises(ValueError):self.e.downloads.mp4_batch({'ids':ids})
+
     def test_unicode_names_reserved_words_duplicates(self):
         task=self.e.parse_line('Neumann U87 Ai 录音电容麦克风')
         self.assertEqual(export_naming.product_name(task),'Neumann_U87 Ai_录音电容麦克风')

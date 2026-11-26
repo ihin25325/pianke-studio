@@ -1051,6 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
             cloud_review=re.fullmatch(r'/api/products/([a-f0-9]{12})/cloud-review',self.path)
             if cloud_review:return self.send_json(EDITOR.connections.review(cloud_review[1],payload))
             if self.path=='/api/exports/batches':return self.send_json(EDITOR.downloads.prepare(payload))
+            if self.path=='/api/exports/mp4-batch':return self.send_json(EDITOR.downloads.mp4_batch(payload))
             if self.path=='/api/exports/video':return self.send_json(EDITOR.downloads.video_ticket(payload))
             if self.path=='/api/board/jobs': return self.send_json(EDITOR.board.bulk(payload))
             if self.path=='/api/board/reset': return self.send_json(EDITOR.board.reset(payload))

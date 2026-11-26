@@ -2,6 +2,9 @@
 
 ## Unreleased — clearer production workspace
 
+- Single and batch UI downloads now deliver MP4 attachments directly; batches
+  skip unavailable products, keep unique filenames and retain per-video receipts.
+
 - Persistent failure alerts and actionable local explanations without navigating
   away; opted-in DeepSeek text diagnosis for unknown worker errors, with redaction,
   existing call limits, usage accounting and offline fallback.
