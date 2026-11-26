@@ -1027,6 +1027,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/api/brand-logos/find':return self.send_json(EDITOR.logos.discover(payload))
             if self.path=='/api/brand-logos/frame':return self.send_json(EDITOR.logos.frame(payload))
             if self.path=='/api/brand-logos/crop':return self.send_json(EDITOR.logos.crop(payload))
+            if self.path=='/api/brand-logos/auto-crop':return self.send_json(EDITOR.logos.auto_crop(payload))
+            if self.path=='/api/brand-logos/auto-video':return self.send_json(EDITOR.logos.auto_video(payload))
             if self.path=='/api/brand-logos/generate':return self.send_json({'ok':True,'asset':EDITOR.logos.generate(payload.get('brand')),'message':'已生成本地文字字标，明确标为非官方。未调用 AI/API；若已有采用素材，不会自动替换。'})
             cloud_review=re.fullmatch(r'/api/products/([a-f0-9]{12})/cloud-review',self.path)
             if cloud_review:return self.send_json(EDITOR.connections.review(cloud_review[1],payload))

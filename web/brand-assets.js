@@ -20,7 +20,19 @@
   el('upload-button').addEventListener('click',()=>el('upload').click());
   el('upload').addEventListener('change',e=>run(el('upload-button'),async()=>{const file=e.target.files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('图片超过 8 MB。');const r=await api('/api/brand-logos/upload',undefined,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Brand-Name':encodeURIComponent(name())},body:file});await load();await choose(r.asset);el('upload').value='';message('图片已保存为候选。可以框选与去边缘背景，再核对采用。');}));
   el('get-frame').addEventListener('click',e=>run(e.currentTarget,async()=>{message('正在从已下载原片截帧，不下载新视频、不调用模型…');const r=await api('/api/brand-logos/frame',{brand:name(),task_id:el('source-task').value,time:el('frame-time').value});await load();await choose(r.asset);message(r.message);}));
+  const videoLogo=document.createElement('button');videoLogo.id='auto-video-logo';videoLogo.textContent='自动扫描原片并抠 Logo';videoLogo.type='button';el('get-frame').after(videoLogo);
+  videoLogo.addEventListener('click',()=>run(videoLogo,async()=>{message('正在本地扫描原片、匹配品牌并去底，可能需要 1–3 分钟…');const result=await api('/api/brand-logos/auto-video',{brand:name(),task_id:el('source-task').value});await load();await choose(result.asset);message(result.message);}));
   el('crop').addEventListener('click',e=>run(e.currentTarget,async()=>{if(!selected)throw Error('先选择一张候选图。');const r=await api('/api/brand-logos/crop',{brand:name(),asset_id:selected.id,rect,background:el('background').value});await load();await choose(r.asset);message(r.message);}));
+  for(const [id,label,manual] of [['auto-cutout','自动定位品牌并抠透明 Logo',false],['rect-cutout','抠出框选区域（透明底）',true]]){
+    const button=document.createElement('button');button.id=id;button.textContent=label;button.type='button';
+    el('crop').before(button);
+    button.addEventListener('click',()=>run(button,async()=>{
+      if(!selected)throw Error('请先上传截图或截取原片画面，并选择素材。');
+      message(manual?'正在提取框选区域…':'正在本地识别品牌并定位 Logo，可能需要约一分钟…');
+      const result=await api('/api/brand-logos/auto-crop',{brand:name(),asset_id:selected.id,...(manual?{rect}: {})});
+      await load();await choose(result.asset);message(result.message);
+    }));
+  }
   el('save-aliases').addEventListener('click',e=>run(e.currentTarget,async()=>{const r=await api('/api/brand-logos/settings',{brand:name(),aliases:el('aliases').value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean)});await load();message(r.message);}));
   el('adopt').addEventListener('click',e=>run(e.currentTarget,async()=>{if(!selected)throw Error('请先选择一个素材。');if(selected.kind!=='generated'&&!el('confirmed').checked)throw Error('请先核对品牌与使用权限，并勾选确认。');const r=await api('/api/brand-logos/settings',{brand:name(),selected:selected.id,confirmed:el('confirmed').checked});await load();message(r.message+' 可到文字编辑页调整品牌大小和位置。');}));
   el('text-only').addEventListener('click',e=>run(e.currentTarget,async()=>{const r=await api('/api/brand-logos/settings',{brand:name(),selected:''});await load();message(r.message+' 注意：全局自动字标回退开启时，下次仍会生成字标；要恢复纯文字请关闭全局 Logo。');}));

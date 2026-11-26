@@ -27,7 +27,7 @@ from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageStat
 ROOT=Path(__file__).resolve().parents[1]
 HOMES={'xvive':'https://xvive.com/audio/','neumann':'https://www.neumann.com/en-us',
        'shure':'https://www.shure.com/','sennheiser':'https://www.sennheiser.com/',
-       'yamaha':'https://www.yamaha.com/','roland':'https://www.roland.com/'}
+       'yamaha':'https://www.yamaha.com/','roland':'https://www.roland.com/','synido':'https://www.synido.com/'}
 
 
 def normalized(text):return re.sub(r'[^a-z0-9\u3400-\u9fff]','',str(text).casefold())
@@ -344,6 +344,46 @@ class BrandLogos:
             if not parent:raise ValueError('此素材不属于该品牌。')
         with Image.open(path) as im:image=transform(im,payload.get('rect'),payload.get('background','keep'))
         return {'ok':True,'asset':self.add(name,image,'crop',parent['source']),'message':'裁剪候选已生成，原图保留。核对后才能采用。'}
+    def auto_crop(self,payload):
+        from logo_extract import matte
+        name=brand_name(payload.get('brand'));asset_id=payload.get('asset_id')
+        with self.lock:
+            entry=self.entry(self.load(),name)
+            parent=next((a for a in entry['assets'] if a['id']==asset_id),None)
+        if not parent:raise ValueError('请先选择属于该品牌的素材。')
+        file=self.resolve('/brand-logo/'+str(asset_id)+'.png')
+        if not file:raise ValueError('素材文件不存在。')
+        rect=payload.get('rect')
+        if rect is None:
+            try:
+                result=subprocess.run([sys.executable,'-B',str(ROOT/'scripts/logo_extract.py'),str(file),name],capture_output=True,timeout=100)
+                value=json.loads(result.stdout.decode('utf-8'))
+            except (OSError,ValueError,subprocess.TimeoutExpired):raise ValueError('Logo 定位失败或超时，请手动框选。') from None
+            if not value.get('ok'):raise ValueError(value.get('error','Logo 定位失败。'))
+            rect=value['rect']
+        with Image.open(file) as image:
+            cropped=transform(image,rect,'keep');extracted=matte(cropped)
+        asset=self.add(name,extracted,'crop',parent['source'])
+        return {'ok':True,'asset':asset,'rect':rect,'message':'透明 Logo 候选已生成，请核对是否完整、是否为商品品牌，再采用。'}
+    def auto_video(self,payload):
+        import base64
+        from editor_server import source_id
+        name=brand_name(payload.get('brand'))
+        with self.e.lock:
+            task=next((t for t in self.e.state['tasks'] if t['id']==payload.get('task_id')),None)
+            url=task.get('selected_url','') if task else ''
+        if not task:raise ValueError('请先选择已有原片的任务。')
+        source=self.e.existing_source(source_id(url))
+        if not source:raise ValueError('原片尚未下载。')
+        try:
+            result=subprocess.run([sys.executable,'-B',str(ROOT/'scripts/logo_extract.py'),'--video',str(source),name],capture_output=True,timeout=240)
+            value=json.loads(result.stdout.decode('utf-8'))
+        except (OSError,ValueError,subprocess.TimeoutExpired):raise ValueError('原片 Logo 定位失败或超时，请换截图或官网图片。') from None
+        if not value.get('ok'):raise ValueError(value.get('error','未找到清晰字标。'))
+        try:image=raster(base64.b64decode(value['png'],validate=True))
+        except (ValueError,KeyError):raise ValueError('Logo 结果格式错误。') from None
+        asset=self.add(name,image,'crop',url+' · 自动扫描 '+str(value['time'])+'s')
+        return {'ok':True,'asset':asset,'message':'已从原片找到透明 Logo 候选。请核对品牌和边缘后采用；同品牌之后可复用。'}
     def resolve(self,path):
         match=re.fullmatch(r'/brand-logo/([a-f0-9]{32})\.png',path)
         if not match:return None

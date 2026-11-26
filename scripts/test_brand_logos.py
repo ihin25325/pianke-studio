@@ -80,6 +80,28 @@ class BrandLogoTests(unittest.TestCase):
         for contents in ['<script>alert(1)</script>','<image href="file:///C:/secret"/>','<rect fill="url(https://example.org/a)"/>','<use href="https://example.org/a"/>']:
             with self.subTest(contents=contents),self.assertRaises(ValueError):logos.raster(('<svg xmlns="http://www.w3.org/2000/svg">'+contents+'</svg>').encode())
 
+    def test_auto_crop_registers_transparent_candidate_without_changing_parent(self):
+        e=self.editor();im=Image.new('RGBA',(120,80),'white');ImageDraw.Draw(im).rectangle((20,20,100,60),fill='black')
+        parent=e.logos.add('Synido',im,'uploaded');file=e.logos.resolve(parent['url']);before=file.read_bytes()
+        class Result:
+            stdout=b'{"ok":true,"rect":[0,0,1,1]}'
+        with patch.object(logos.subprocess,'run',return_value=Result()) as call:
+            result=e.logos.auto_crop({'brand':'Synido','asset_id':parent['id']})
+        self.assertEqual(call.call_count,1)
+        asset=result['asset'];self.assertFalse(asset['approved'])
+        with Image.open(e.logos.resolve(asset['url'])) as cutout:self.assertEqual(cutout.size,(81,41))
+        self.assertEqual(file.read_bytes(),before)
+        with patch.object(logos.subprocess,'run',side_effect=AssertionError('must reject before execution')):
+            with self.assertRaises(ValueError):e.logos.auto_crop({'brand':'Shure','asset_id':parent['id']})
+            with self.assertRaises(ValueError):e.logos.auto_video({'brand':'Synido','task_id':'missing'})
+
+    def test_auto_crop_propagates_detection_failure(self):
+        e=self.editor();parent=e.logos.add('Synido',Image.new('RGBA',(120,80),'white'),'uploaded')
+        class Result:
+            stdout='{"ok":false,"error":"没有找到品牌"}'.encode('utf-8')
+        with patch.object(logos.subprocess,'run',return_value=Result()),self.assertRaisesRegex(ValueError,'没有找到品牌'):
+            e.logos.auto_crop({'brand':'Synido','asset_id':parent['id']})
+
     def test_real_official_svg_conversion(self):
         file=app.ROOT/'work/brand_logo_verification/research/xvive_official_inline.svg'
         if not file.is_file():self.skipTest('Official research fixture is local-only')

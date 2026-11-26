@@ -6,6 +6,9 @@
 - Persistent batch actions, search shortcut (`/`), Enter-to-add and mobile product cards.
 - Subtle dialog, progress and view transitions with reduced-motion support.
 - Existing generation settings, APIs and task data are unchanged.
+- Local brand-text logo localization, soft-edge transparent cutouts and automatic
+  video-frame scanning; candidates retain source records and require adoption.
+- Synido official homepage preset; blocked websites retain the existing fallback.
 
 ## 0.2.0-preview.1 — Windows launcher preview
 
