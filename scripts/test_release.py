@@ -43,6 +43,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('Qwen3-4B',desktop)
         self.assertIn('不自动替换历史 Releases 附件',desktop)
 
+    def test_quick_start_and_current_validation_are_published(self):
+        names={p.relative_to(app.ROOT).as_posix() for p in release.release_files()}
+        self.assertIn('docs/QUICK_START.md',names)
+        guide=(app.ROOT/'docs/QUICK_START.md').read_text(encoding='utf8')
+        self.assertIn('手动起止',guide)
+        self.assertIn('有效的 DeepSeek 密钥',guide)
+        self.assertIn('原片自带的英文硬字幕不会自动消失',guide)
+        self.assertIn('不强制打 ZIP',guide)
+        validation=(app.ROOT/'docs/RELEASE_VALIDATION.md').read_text(encoding='utf8')
+        self.assertIn('当前公开 main（2026-11-27）',validation)
+        self.assertIn('45984501330',validation)
+
     def test_published_copy_has_no_fixed_project_drive(self):
         for file in release.release_files():
             if file.name.startswith('test_') or file.suffix not in {'.md','.html','.js','.py','.ps1','.bat'}:

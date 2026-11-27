@@ -2,6 +2,10 @@
 
 ## Unreleased — clearer production workspace
 
+- Public quick-start guide now distinguishes source vs historical binaries,
+  manual/local vs required-DeepSeek shortcuts, original logos, Chinese subtitles,
+  direct MP4 downloads and the actual local/cloud verification scope.
+
 - Smart rendering searches Google Images for original brand artwork, with Bing,
   official-site/media-kit and source-frame fallbacks. OCR name matching or an
   explicit logo declaration on a curated official site verifies candidates; white

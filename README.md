@@ -4,6 +4,8 @@
 
 **源码采用 MIT，核心流程不需要 API 密钥。** 可选云服务由使用者自行配置并承担费用；本项目不提供共享密钥或收费后端。
 
+第一次使用请看 [快速使用指南](docs/QUICK_START.md)；开发者安装见下文，桌面启动器见 [Windows 版说明](docs/WINDOWS_APP.md)。
+
 ![离线合成演示：非真实商品素材](docs/demo.gif)
 
 > 上图由本项目的离线演示生成器制作，仅展示成片版式。不是从他人视频搬运的商品素材，也不是完整操作录屏。
@@ -98,7 +100,7 @@ PowerShell：
 .\.venv\Scripts\python.exe -B scripts\release_check.py --package
 ```
 
-也可双击 RUN_TEST.bat。基础测试不需要真实密钥；未安装的可选字体/模型、私有历史样本和显式网络/媒体测试会标注跳过，而不是伪装通过。实际安装、导出及测试范围见 [第一版验证记录](docs/RELEASE_VALIDATION.md)。首次源码发布的 GitHub Actions 工作流已提供，但只有推送后才能确认云端运行结果。
+也可双击 RUN_TEST.bat。基础测试不需要真实密钥；未安装的可选字体/模型、私有历史样本和显式网络/媒体测试会标注跳过，而不是伪装通过。实际安装、导出及测试范围见 [验证记录](docs/RELEASE_VALIDATION.md)。2026-11-27 已在公开 `main` 完成 [GitHub Actions 验证](https://github.com/ihin25325/pianke-studio/actions/runs/45984501330)，包含干净环境测试和真实合成演示导出；后续提交的状态以仓库 Actions 为准。
 
 打包器采用公开文件白名单，生成 `dist/` 中的源码 ZIP 和包内 SHA256 清单，不打包工作目录全量内容。它的模式扫描不是安全保证；发布前仍应审查 Git 暂存区、历史和许可证。
 
