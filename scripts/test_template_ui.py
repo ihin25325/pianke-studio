@@ -34,6 +34,13 @@ await page.evaluate(()=>scrollTo(0,0));
 await page.screenshot({path:process.argv[3]+'/desktop.png',fullPage:true});
 await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.argv[3]+'/mobile.png',fullPage:true});
 if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Mobile horizontal overflow');
+if(await page.locator('#subtitle-target').inputValue()!=='zh')throw Error('Chinese must be the default target');
+if(!(await page.locator('#subtitle-target option[value="zh"]').textContent()).includes('仅中文'))throw Error('Chinese-only label missing');
+await page.goto(process.argv[1]+'/brand-assets');await page.locator('#auto-adopt').waitFor();
+await page.waitForFunction(()=>document.getElementById('auto-adopt').checked===true);
+await page.locator('#auto-adopt').uncheck();await page.waitForFunction(()=>!document.getElementById('auto-adopt').disabled);
+await page.reload();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('素材库已就绪'));
+if(await page.locator('#auto-adopt').isChecked())throw Error('Automatic-logo opt-out not persisted');
 console.log('PASS: preview fallback, ratio/fit save-reload, shared navigation, responsive layout');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
 '''

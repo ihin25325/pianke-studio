@@ -1,4 +1,4 @@
-"""Local, versioned brand assets. Discovered/cropped logos require confirmation.
+"""Versioned brand assets: manual confirmation or explicit smart name-match adoption.
 
 Generated fallbacks are explicitly non-official typography, never fake originals.
 """
@@ -20,6 +20,8 @@ import sys
 import threading
 from urllib.parse import urljoin,urlsplit,urlunsplit
 import uuid
+import time
+import zipfile
 from functools import lru_cache
 from urllib.parse import quote
 from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageStat
@@ -27,7 +29,8 @@ from PIL import Image,ImageDraw,ImageFont,ImageOps,ImageStat
 ROOT=Path(__file__).resolve().parents[1]
 HOMES={'xvive':'https://xvive.com/audio/','neumann':'https://www.neumann.com/en-us',
        'shure':'https://www.shure.com/','sennheiser':'https://www.sennheiser.com/',
-       'yamaha':'https://www.yamaha.com/','roland':'https://www.roland.com/','synido':'https://www.synido.com/'}
+       'yamaha':'https://www.yamaha.com/','roland':'https://www.roland.com/','synido':'https://www.synido.com/',
+       'radial':'https://www.radialeng.com/contact/marketing'}
 
 
 def normalized(text):return re.sub(r'[^a-z0-9\u3400-\u9fff]','',str(text).casefold())
@@ -104,9 +107,10 @@ def download(value,limit=4*1024*1024):
 
 
 class LogoHTML(HTMLParser):
-    def __init__(self):super().__init__();self.images=[];self.base=''
+    def __init__(self):super().__init__();self.images=[];self.links=[];self.base=''
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
+        if tag=='a' and re.search(r'logo|brand',a.get('href',''),re.I) and re.search(r'\.(?:zip|png|jpe?g|webp|svg)(?:\?|$)',a.get('href',''),re.I):self.links.append(a['href'])
         if tag=='img':
             hint=' '.join(str(a.get(k,'')) for k in ('src','alt','class','id','data-src'))
             if re.search('logo|brand',hint,re.I) and not re.search('favicon|payment|visa|mastercard',hint,re.I):
@@ -116,12 +120,31 @@ class LogoHTML(HTMLParser):
 
 def candidates(html,page):
     parser=LogoHTML();parser.feed(html);result=[]
-    for src in parser.images[:12]:
+    for src in [*parser.links[:8],*parser.images[:12]]:
         url=urljoin(page,src)
         if url not in [v.get('url') for v in result]:result.append({'url':url})
     for svg in re.findall(r'<svg\b[^>]*>.*?</svg>',html,re.I|re.S)[:25]:
         if re.search(r'logo|brand',svg[:1000],re.I):result.insert(0,{'svg':svg})
     return result[:8]
+
+
+def media_images(raw,source):
+    """Read image members of a media kit in memory; never execute/extract EPS."""
+    if not raw.startswith(b'PK\x03\x04'):return [(raw,source)]
+    from pathlib import PurePosixPath
+    try:package=zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:raise ValueError('Logo 素材包格式错误。') from None
+    with package as archive:
+        rows=archive.infolist()
+        if len(rows)>200 or sum(r.file_size for r in rows)>32*1024*1024:raise ValueError('Logo 素材包展开过大。')
+        result=[]
+        for row in sorted(rows,key=lambda r:('white' not in r.filename.lower(),r.filename.lower())):
+            path=PurePosixPath(row.filename)
+            if path.is_absolute() or '..' in path.parts or '\\' in row.orig_filename or ':' in row.orig_filename or (row.external_attr>>16)&0o170000==0o120000:raise ValueError('Logo 素材包路径不安全。')
+            if path.suffix.lower() not in {'.png','.jpg','.jpeg','.webp','.svg'} or row.file_size>8*1024*1024:continue
+            result.append((archive.read(row),source+'#'+row.filename))
+            if len(result)>=3:break
+        return result
 
 
 def raster(raw):
@@ -204,7 +227,7 @@ def overlay(config,destination):
     image=asset_image(config)
     if image is None:return None
     prefs=config.get('typography',{});scale=float(prefs.get('brand_scale',1));offset=float(prefs.get('brand_offset',0))
-    width=min(820,max(150,520*scale));height=min(240,max(60,150*scale));center=max(55+height/2,min(385-height/2,228+offset))
+    width=min(980,max(150,940*scale));height=min(340,max(60,320*scale));center=max(40+height/2,min(390-height/2,228+offset))
     from video_layout import geometry
     g=geometry(config);width*=g['font_scale'];height*=g['font_scale'];center*=g['factor']
     canvas=Image.new('RGBA',(1080,g['logical_height']));place(canvas,image,(540-width/2,center-height/2,width,height))
@@ -216,11 +239,12 @@ class BrandLogos:
         self.e=editor;self.folder=editor.state_file.resolve().parent/'brand_library';self.file=self.folder/'library.json'
         self.lock=threading.RLock();self.fetch_lock=threading.Lock()
     def load(self):
-        if not self.file.is_file():return {'enabled':True,'fallback':True,'auto_find':True,'brands':{}}
+        if not self.file.is_file():return {'enabled':True,'fallback':True,'auto_find':True,'auto_adopt':True,'brands':{}}
         try:
             result=json.loads(self.file.read_text(encoding='utf-8'))
             if not isinstance(result.get('brands'),dict):raise ValueError()
             result.setdefault('auto_find',True)
+            result.setdefault('auto_adopt',True)
             return result
         except (ValueError,OSError):raise ValueError('品牌素材库无法读取，请保留原文件并检查权限。') from None
     def entry(self,state,name):
@@ -270,7 +294,7 @@ class BrandLogos:
     def save(self,payload):
         with self.lock:
             state=self.load()
-            for key in ('enabled','fallback','auto_find'):
+            for key in ('enabled','fallback','auto_find','auto_adopt'):
                 if key in payload:
                     if not isinstance(payload[key],bool):raise ValueError('开关格式错误。')
                     state[key]=payload[key]
@@ -302,7 +326,7 @@ class BrandLogos:
             try:raw,final,kind=download(page)
             except ValueError as error:
                 return {'ok':True,'assets':[self.generate(name)],'message':str(error)+' 已保留非官方文字字标回退。'}
-            if 'image/' in kind or b'<svg' in raw[:1000].lower():items=[{'raw':raw,'url':final}]
+            if 'image/' in kind or b'<svg' in raw[:1000].lower() or raw.startswith(b'PK\x03\x04'):items=[{'raw':raw,'url':final}]
             else:items=candidates(raw.decode('utf-8',errors='replace'),final)
             assets=[];errors=[]
             for item in items[:5]:
@@ -310,10 +334,12 @@ class BrandLogos:
                     if 'svg' in item:data=item['svg'].encode();source=final+'#inline-logo'
                     elif 'raw' in item:data=item['raw'];source=item['url']
                     else:data,source,_=download(item['url'])
-                    image=raster(data)
-                    if min(image.size)<12:continue
-                    asset=self.add(name,image,'web',source)
-                    if asset['id'] not in [a['id'] for a in assets]:assets.append(asset)
+                    for picture,origin in media_images(data,source):
+                        image=raster(picture)
+                        if min(image.size)<12:continue
+                        asset=self.add(name,image,'web',origin)
+                        if asset['id'] not in [a['id'] for a in assets]:assets.append(asset)
+                        if len(assets)>=3:break
                     if len(assets)>=3:break
                 except (ValueError,OSError,TimeoutError) as error:errors.append(str(error)[:100])
             if not assets:
@@ -393,7 +419,88 @@ class BrandLogos:
             if not any(a['id']==match[1] for b in self.load()['brands'].values() for a in b['assets']):return None
         file=self.folder/'images'/(match[1]+'.png')
         return file if file.is_file() and not file.is_symlink() else None
-    def prepare(self,config):
+    def search_pages(self,name):
+        """Bounded public search; results are untrusted candidates, not authority."""
+        from xml.etree import ElementTree as ET
+        raw,_,_=download('https://www.bing.com/search?format=rss&q='+quote(name+' official brand logo'),limit=1024*1024)
+        if b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():raise ValueError('搜索结果格式异常。')
+        pages=[]
+        try:items=ET.fromstring(raw).findall('.//item')
+        except ET.ParseError:raise ValueError('公开搜索暂不可用，改用原片扫描。') from None
+        for item in items:
+            url=item.findtext('link','');host=urlsplit(url).hostname or ''
+            if not url.startswith('https://') or normalized(name) not in normalized(host):continue
+            if url not in pages:pages.append(url)
+            if len(pages)>=2:break
+        return pages
+
+    def checked_candidate(self,name,asset):
+        import base64
+        file=self.resolve(asset['url'])
+        if not file:raise ValueError('候选图片已移走。')
+        result=subprocess.run([sys.executable,'-B',str(ROOT/'scripts/logo_extract.py'),'--asset',str(file),name],capture_output=True,timeout=100)
+        try:value=json.loads(result.stdout.decode('utf8'))
+        except (ValueError,UnicodeError):raise ValueError('候选校验失败。') from None
+        if not value.get('ok') or not value.get('match_verified'):raise ValueError(value.get('error','品牌名称无法匹配。'))
+        return self.add(name,raster(base64.b64decode(value['png'],validate=True)),'crop',asset['source'])
+
+    def adopt_automatic(self,name,asset):
+        with self.lock:
+            state=self.load();entry=self.entry(state,name)
+            found=next(a for a in entry['assets'] if a['id']==asset['id'])
+            found.update(approved=True,auto_adopted=True,approval_basis='OCR 品牌名匹配；非授权审核',matched_brand=name)
+            entry['selected']=found['id'];atomic(self.file,state)
+
+    def prepare(self,config,task=None,source=None):
+        if not task or not source or task.get('job_type','render')!='render' or task.get('director_options',{}).get('mode')!='smart30':return self._legacy_prepare(config)
+        name=brand_name(config.get('brand_title') or 'PRODUCT')
+        with self.lock:
+            state=self.load();entry=self.entry(state,name)
+            selected=next((a for a in entry['assets'] if a['id']==entry['selected'] and a['approved'] and a['kind']!='generated'),None)
+            enabled=state['enabled'] and state['auto_adopt'];web=state['auto_find']
+            attempts=entry.get('auto_attempts',{})
+        if not enabled:return self._legacy_prepare(config)
+        if selected:
+            config['logo_resolution']={'status':'matched','stage':'library','message':'复用已确认／名称匹配的品牌 Logo。'}
+            return self.apply(config)
+        fingerprint=hashlib.sha256((str(task.get('selected_url',''))+str(Path(source).stat().st_mtime_ns)).encode()).hexdigest()
+        if time.time()-attempts.get(fingerprint,0)<86400:
+            config['logo_resolution']={'status':'fallback','message':'本素材今日已尝试找 Logo；未找到可可靠采用的原版，保留文字字标。可在品牌素材库确认候选后重做。'}
+            return self.apply(config)
+        errors=[];pages=[]
+        if web:
+            if normalized(name) in HOMES:pages=[HOMES[normalized(name)]]
+            else:
+                try:pages=self.search_pages(name)
+                except (ValueError,OSError,TimeoutError) as error:errors.append(str(error)[:180])
+        winner=None;stage=''
+        for page in pages[:2]:
+            try:
+                found=self.discover({'brand':name,'url':page})
+                for asset in found.get('assets',[]):
+                    if asset['kind']=='generated':continue
+                    try:winner=self.checked_candidate(name,asset);stage='web';break
+                    except (ValueError,OSError,subprocess.TimeoutExpired) as error:errors.append(str(error)[:180])
+                if winner:break
+            except (ValueError,OSError,TimeoutError) as error:errors.append(str(error)[:180])
+        if not winner:
+            try:
+                found=self.auto_video({'brand':name,'task_id':task['id']})
+                winner=found['asset'];stage='video'
+            except (ValueError,OSError,subprocess.TimeoutExpired) as error:errors.append(str(error)[:180])
+        if winner:
+            self.adopt_automatic(name,winner)
+            config['logo_resolution']={'status':'matched','stage':stage,'asset_id':winner['id'],
+                'message':'已自动匹配品牌名称、裁成透明 Logo 并贴入；非版权授权核验，请在成片中核对。'}
+        else:
+            config['logo_resolution']={'status':'fallback','message':'未找到能可靠匹配的原版 Logo；使用非官方文字字标（若关闭回退则保留品牌文字）。','reasons':errors[-4:]}
+        with self.lock:
+            state=self.load();entry=self.entry(state,name)
+            attempts=entry.setdefault('auto_attempts',{});attempts[fingerprint]=time.time()
+            entry['auto_attempts']=dict(list(attempts.items())[-20:]);entry['auto_note']=config['logo_resolution'];atomic(self.file,state)
+        return self.apply(config)
+
+    def _legacy_prepare(self,config):
         """Look up a known public homepage once on first export, never on previews.
 
         Unconfirmed originals stay pending. Explicit discovery can be repeated.
@@ -419,5 +526,5 @@ class BrandLogos:
             if asset:
                 file=self.resolve(asset['url'])
                 if file:config['brand_logo']={'file':str(file),'id':asset['id'],'kind':asset['kind'],'source':asset['source'],
-                                            'brand':entry['name'],'official_claim':False if asset['kind']=='generated' else None}
+                                            'brand':entry['name'],'auto_adopted':asset.get('auto_adopted',False),'official_claim':False if asset['kind']=='generated' else None}
         return config

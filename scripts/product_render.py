@@ -261,6 +261,9 @@ def ass_timestamp(seconds: float) -> str:
 
 
 def make_overlay(config: dict, seconds: float, layout_info: dict | None = None) -> str:
+    if config.get('subtitles_enabled') and config.get('subtitle_target')=='zh':
+        from speech_subtitles import chinese_only_srt
+        config=dict(config,subtitle_srt=chinese_only_srt(config.get('subtitle_srt',''),[config.get('brand_title',''),config.get('product_title','')]))
     style=normalize_style(config['typography']) if 'typography' in config else {}
     font = str(config.get("font", "Microsoft YaHei"))
     brand_font = str(style.get('brand_font',config.get("brand_font", "Bahnschrift")))
@@ -525,6 +528,9 @@ def validate_output(path: Path, expected_duration: float, audio_expected: bool, 
 
 def render(config_path: Path, check_only: bool = False) -> int:
     config = read_json(config_path)
+    if config.get('subtitles_enabled') and config.get('subtitle_target')=='zh':
+        from speech_subtitles import chinese_only_srt
+        config['subtitle_srt']=chinese_only_srt(config.get('subtitle_srt',''),[config.get('brand_title',''),config.get('product_title','')])
     from video_layout import geometry
     canvas=geometry(config);expected_size=(canvas['width'],canvas['height'])
     validate_style_fonts(config.get('typography') or {key:config.get(key,'') for key in ('brand_font','title_font','description_font')})
@@ -628,6 +634,7 @@ def render(config_path: Path, check_only: bool = False) -> int:
         "text_review_note": config.get("text_review_note", ""),
         'director':config.get('director_report'),
         'brand_logo':config.get('brand_logo'),
+        'logo_resolution':config.get('logo_resolution'),
         'cover':{'source_time':config.get('cover_time'),'hold_seconds':min(total,config.get('cover_hold',.6)),
                  'style':config.get('cover_style'),'wordmark_kind':config.get('wordmark_kind')} if cover else None,
     }

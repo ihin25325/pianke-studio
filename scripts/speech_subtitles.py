@@ -63,6 +63,24 @@ def write_srt(entries):
     return '\n\n'.join(f"{i+1}\n{srt_stamp(item['start'])} --> {srt_stamp(item['end'])}\n{item['text']}" for i,item in enumerate(entries))+'\n' if entries else ''
 
 
+def chinese_only_srt(value,allowed_terms=()):
+    """Drop an extra original-language line, not Latin model names within Chinese."""
+    entries=parse_srt(value)
+    blocks=re.split(r'\n\s*\n',value.replace('\r','').lstrip('\ufeff').strip()) if entries else []
+    allowed={re.sub(r'\W','',str(v)).casefold() for v in allowed_terms if v}
+    allowed.update({'di','usb','midi','otg','xlr','rca','trs','ts','hz','khz','db'})
+    for cue,block in zip(entries,blocks):
+        lines=block.strip().splitlines()
+        if lines and re.fullmatch(r'\d+',lines[0].strip()):lines=lines[1:]
+        chinese=[line.strip() for line in lines[1:] if re.search(r'[\u3400-\u9fff]',line)]
+        if chinese:cue['text']=' '.join(chinese);continue
+        text=cue['text'];key=re.sub(r'\W','',text).casefold()
+        model=bool(re.search(r'\d',text) and re.fullmatch(r'[A-Z0-9][A-Z0-9 ._+/-]{0,39}',text))
+        if re.search(r'[A-Za-z]',text) and key not in allowed and not model:
+            raise ValueError('“仅中文字幕”中仍有未翻译原文，请先识别并翻译成中文，或手动修改 SRT；不会把英文原文叠加到成片。')
+    return write_srt(entries)
+
+
 def speech_ass(entries,total,style=None,layout_info=None):
     import product_render as renderer
     from typography import normalize_style
@@ -181,7 +199,7 @@ def transcribe(config_file,output_file,language='auto'):
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--config',required=True);parser.add_argument('--output',required=True);parser.add_argument('--language',default='auto');parser.add_argument('--target',default='original')
+    parser=argparse.ArgumentParser();parser.add_argument('--config',required=True);parser.add_argument('--output',required=True);parser.add_argument('--language',default='auto');parser.add_argument('--target',default='zh')
     args=parser.parse_args()
     try:
         from chinese_translation import target_code,translate

@@ -41,5 +41,7 @@
   canvas.addEventListener('pointerdown',e=>{if(!image)return;drag=point(e);canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',e=>{if(!drag)return;const p=point(e);rect=[Math.min(drag[0],p[0]),Math.min(drag[1],p[1]),Math.max(.001,Math.abs(drag[0]-p[0])),Math.max(.001,Math.abs(drag[1]-p[1]))];fillRect();});
   canvas.addEventListener('pointerup',()=>{drag=null;});
-  load().then(()=>message('素材库已就绪。优先找官网原版候选，确认后自动复用；缺失时可本地生成非官方文字字标。')).catch(e=>message(e.message,true));
+  el('auto-find').closest('p').insertAdjacentHTML('afterend','<p class="hint"><label class="toggle"><input type="checkbox" id="auto-adopt"> 智能剪辑自动校验、抠图并采用匹配 Logo</label> 开关即保存。会查官网／公开搜索并扫描原片；仅名称匹配通过才采用，不代表版权授权。找不到时保留有标记的非官方文字字标。</p>');
+  el('auto-adopt').addEventListener('change',async()=>{const input=el('auto-adopt'),value=input.checked;input.disabled=true;try{await api('/api/brand-logos/settings',{auto_adopt:value});message(value?'已开启：智能剪辑自动找图、校验品牌并贴入。':'已关闭自动采用；仍可手动确认候选。');}catch(e){input.checked=!value;message(e.message,true);}finally{input.disabled=false;}});
+  load().then(()=>{el('auto-adopt').checked=state.auto_adopt;message('素材库已就绪。智能剪辑可自动查找并校验 Logo；不匹配时明确回退，原片与原图不变。');}).catch(e=>message(e.message,true));
 })();

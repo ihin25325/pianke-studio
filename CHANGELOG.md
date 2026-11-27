@@ -2,6 +2,13 @@
 
 ## Unreleased — clearer production workspace
 
+- Smart rendering now resolves and automatically adopts brand-name-verified logo
+  cutouts from public sites/media kits or downloaded source frames; verified assets
+  are reused and failed attempts are time-bounded. Generated fallbacks stay labeled.
+- Chinese subtitle mode now removes an additional original-language SRT line and
+  rejects untranslated sentences; product names may remain Latin. It cannot erase
+  captions already burned into source footage. Local speech/translation models remain required.
+
 - Template page now shares workbench navigation and styling, with persistent
   3:4/9:16/1:1/16:9 canvas and contain/center-crop settings used by both preview
   and export. Missing demo media falls back to an explicitly labeled local graphic.

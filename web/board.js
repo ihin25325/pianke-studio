@@ -4,6 +4,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const titles={todo:'待制作',working:'处理中',review:'待验收成片',done:'已归档',attention:'需要处理',all:'全部商品'};
 const taskLabels={queued:'等待处理',searching:'检索素材',downloading:'下载素材',analyzing:'分析画面 / 智能选片',analyzed:'选片分析完成',transcribing:'识别 / 翻译字幕',rendering:'生成视频',completed:'已完成',failed:'制作失败',needs_review:'待确认素材',links_ready:'链接已收集',downloaded:'素材已下载',skipped:'配件跳过 · 未制作'};
 const state={view:'todo',page:1,q:'',batch:'',selected:new Set(),data:null,import:null,detail:null,loading:false};
+document.querySelector('#setting-target option[value="zh"]').textContent='仅中文字幕 · 不叠加原文（默认）';
 let toastTimer,searchTimer,linkSearchTimer;
 const failureSeen=new Map();let failuresInitialized=false;
 function diagnosisHTML(d){return `<strong>${esc(d.cause)}</strong><p>${esc(d.action)}</p><small>${d.source==='deepseek'?'DeepSeek 辅助诊断（建议，非已修复）':'本地故障诊断'}${d.cloud_note?' · '+esc(d.cloud_note):''}</small><details><summary>技术详情</summary><pre>${esc(d.technical||'')}</pre></details>`;}
@@ -93,6 +94,7 @@ async function openDetail(pid){
   if(window.Review){$('detail-body').insertAdjacentHTML('afterbegin',Review.render(data));$('detail-body').querySelectorAll('[data-action="redo"],[data-action="render"]').forEach(button=>button.hidden=true);Review.mount(data,openDetail,toast);}
   if(window.StudioUI)$('detail-body').insertAdjacentHTML('afterbegin',StudioUI.detail(data));
   if(p.diagnosis)$('detail-body').insertAdjacentHTML('afterbegin',`<section class="failure-notice" role="alert">${diagnosisHTML(p.diagnosis)}</section>`);
+  if(p.logo_resolution)$('detail-body').insertAdjacentHTML('afterbegin',`<section class="director-panel"><h3>自动品牌 Logo · ${p.logo_resolution.status==='matched'?'已匹配':'需核对'}</h3><p>${esc(p.logo_resolution.message)}</p>${p.logo_resolution.reasons?.length?`<details><summary>查找结果</summary>${p.logo_resolution.reasons.map(r=>`<p>${esc(r)}</p>`).join('')}</details>`:''}</section>`);
 }
 function importStatus(text,error=false){$('import-status').textContent=text;$('import-status').classList.toggle('error',error);}
 function importPayload(){return {token:state.import.token,sheet:$('import-sheet').value,rule:$('import-rule').value,include_hidden:$('import-hidden').checked,mapping:Object.fromEntries([...document.querySelectorAll('[data-column]')].map(s=>[s.dataset.column,Number(s.value)]))};}

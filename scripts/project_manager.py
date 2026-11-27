@@ -192,6 +192,7 @@ class ProjectManager:
         return {key:product.get(key,'') for key in ('id','product_id','title','product_url','existing_video','created_at','batch_ids','search_name','clip','product_image')} | {
             'status':status,'status_label':('手动跳过' if skipped['source']=='manual' else '配件跳过') if skipped and status=='done' else LABELS[status],'message':reason,'source_url':source,'version_count':len(good),
             'task_count':len(tasks),'current_task_id':current['id'] if current else '', 'diagnosis':diagnosis,
+            'logo_resolution':copy.deepcopy(latest.get('logo_resolution')) if latest else None,
             'latest_task_id':latest['id'] if latest else '', 'output_url':current.get('output_url','') if current else '',
             'cover_url':current.get('cover_url','') if current else '',
             'approval':copy.deepcopy(approval),'needs_approval':bool(current and (not approval or approval['decision']!='approved')),

@@ -90,6 +90,35 @@ def detect(file,brand):
     return [rect[0]/image.width,rect[1]/image.height,(rect[2]-rect[0])/image.width,(rect[3]-rect[1])/image.height]
 
 
+def crop_wordmark(image,brand,rows,whole_asset=False):
+    """Verify text identity, retain nearby graphic marks, reject complex backdrops."""
+    rect=locate(image,brand,rows)
+    if whole_asset:
+        alpha=image.convert('RGBA').getchannel('A')
+        if alpha.getextrema()[0]<240:
+            box=alpha.getbbox()
+            if box:return image.convert('RGBA').crop(box)
+        # An official standalone logo can contain icons and a tagline outside OCR.
+        try:return matte(image)
+        except ValueError:pass
+    x0,y0,x1,y1=rect;h=y1-y0
+    expanded=(max(0,round(x0-1.8*h)),max(0,round(y0-.6*h)),min(image.width,round(x1+.3*h)),min(image.height,round(y1+.8*h)))
+    try:return matte(image.crop(expanded))
+    except ValueError:return matte(image.crop(rect))
+
+
+def checked_asset(file,brand):
+    import io,base64
+    with Image.open(file) as original:
+        image=original.convert('RGBA');image.thumbnail((2000,1600))
+    rows=ocr_engine()(image);rect=locate(image,brand,rows)
+    if (rect[2]-rect[0])*(rect[3]-rect[1])<image.width*image.height*.035 or rect[2]-rect[0]<image.width*.2:
+        raise ValueError('品牌字样占比过小，可能是商品照片而不是独立 Logo；改用原片抠图。')
+    cutout=crop_wordmark(image,brand,rows,whole_asset=True)
+    out=io.BytesIO();cutout.save(out,format='PNG')
+    return {'png':base64.b64encode(out.getvalue()).decode(),'match_verified':True,'width':cutout.width,'height':cutout.height}
+
+
 def detect_video(file,brand):
     import base64
     import io
@@ -107,19 +136,19 @@ def detect_video(file,brand):
         if result.returncode or not result.stdout:continue
         try:
             with Image.open(io.BytesIO(result.stdout)) as source:image=source.convert('RGB')
-            rect=locate(image,brand,engine(image));cutout=matte(image.crop(rect))
+            cutout=crop_wordmark(image,brand,engine(image))
             area=cutout.width*cutout.height
             if best is None or area>best[0]:best=(area,cutout,at)
         except ValueError:continue
     if best is None:raise ValueError('抽查原片未找到清晰、纯色底品牌 Logo。可改用官网原图，或上传带品牌标识的截图再抠图。')
     out=io.BytesIO();best[1].save(out,format='PNG')
-    return {'png':base64.b64encode(out.getvalue()).decode('ascii'),'time':best[2],'sampled_frames':len(times)}
+    return {'png':base64.b64encode(out.getvalue()).decode('ascii'),'time':best[2],'sampled_frames':len(times),'match_verified':True}
 
 
 if __name__=='__main__':
     if hasattr(sys.stdout,'reconfigure'):sys.stdout.reconfigure(encoding='utf-8')
     try:
-        value=detect_video(sys.argv[2],sys.argv[3]) if sys.argv[1]=='--video' else {'rect':detect(sys.argv[1],sys.argv[2])}
+        value=(detect_video(sys.argv[2],sys.argv[3]) if sys.argv[1]=='--video' else checked_asset(sys.argv[2],sys.argv[3]) if sys.argv[1]=='--asset' else {'rect':detect(sys.argv[1],sys.argv[2])})
         print(json.dumps({'ok':True,**value},ensure_ascii=False))
     except Exception as error:
         print(json.dumps({'ok':False,'error':str(error) if isinstance(error,ValueError) else '本地 Logo 识别失败，请手动框选。'},ensure_ascii=False))

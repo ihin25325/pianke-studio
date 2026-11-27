@@ -1,7 +1,7 @@
 """Logo cutout preserves originals and refuses uncertain backgrounds/brands."""
 import unittest
 from PIL import Image,ImageDraw
-from logo_extract import locate,matte
+from logo_extract import locate,matte,crop_wordmark
 
 class LogoExtractionTests(unittest.TestCase):
     def test_brand_match_and_adjacent_chinese_wordmark(self):
@@ -31,5 +31,13 @@ class LogoExtractionTests(unittest.TestCase):
     def test_reject_blank_and_complex_background(self):
         with self.assertRaises(ValueError):matte(Image.new('RGB',(100,50),'white'))
         with self.assertRaises(ValueError):matte(Image.new('RGB',(100,50),(90,120,70)))
+
+    def test_standalone_logo_keeps_graphic_and_tagline_outside_ocr(self):
+        image=Image.new('RGB',(600,240),'black');draw=ImageDraw.Draw(image)
+        draw.ellipse((10,20,180,220),outline='red',width=5);draw.rectangle((200,60,580,150),fill='white')
+        draw.rectangle((200,175,580,190),fill='red')
+        rows=[([[200,60],[580,60],[580,150],[200,150]],'Radial',.99)]
+        result=crop_wordmark(image,'Radial',rows,whole_asset=True)
+        self.assertGreater(result.width,550);self.assertGreater(result.height,190)
 
 if __name__=='__main__':unittest.main()

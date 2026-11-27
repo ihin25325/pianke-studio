@@ -579,7 +579,9 @@ class Editor:
                     description_lines=split_description(text['description']),text_scale=state['text_scale'])
         self.logos.apply(config)
         subtitles=subtitle_options(payload)
-        cues=speech.parse_srt(subtitles['srt']) if subtitles['enabled'] else []
+        preview_srt=subtitles['srt']
+        if subtitles['enabled'] and subtitles['target']=='zh':preview_srt=speech.chinese_only_srt(preview_srt,[text['brand_title'],text['product_title']])
+        cues=speech.parse_srt(preview_srt) if subtitles['enabled'] else []
         sample=payload.get('subtitle_sample',False)
         if not isinstance(sample,bool):
             raise ValueError('字幕位置示例开关格式不正确。')
@@ -595,7 +597,7 @@ class Editor:
             cue=cues[0]
             if speech_preview_kind=='actual':
                 preview_at=min(clip_start+(cue['start']+cue['end'])/2,source_duration-.1)
-            config.update(subtitles_enabled=True,subtitle_srt=speech.write_srt([dict(cue,start=0,end=1)]),speech_preview_time=preview_at)
+            config.update(subtitles_enabled=True,subtitle_srt=speech.write_srt([dict(cue,start=0,end=1)]),subtitle_target=subtitles['target'],speech_preview_time=preview_at)
         key=hashlib.sha256(json.dumps({'config':config,'source':str(source),'mtime':source.stat().st_mtime_ns,
                             'renderer':(ROOT/'scripts/product_render.py').stat().st_mtime_ns,
                             'speech_renderer':(ROOT/'scripts/speech_subtitles.py').stat().st_mtime_ns},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
@@ -896,7 +898,9 @@ class Editor:
         if task.get('render_text'):
             text=normalize_text(task['render_text'])
             config.update(brand_title=text['brand_title'],product_title=text['product_title'],description_lines=split_description(text['description']))
-        self.logos.prepare(config)
+        self.update(task,status='analyzing',progress=27,message='正在自动查找、校验并裁剪品牌 Logo；同品牌已确认素材直接复用…')
+        self.logos.prepare(config,task=task,source=source)
+        if config.get('logo_resolution'):self.update(task,logo_resolution=config['logo_resolution'])
         if task.get('director_options') or task.get('job_type')=='analyze':
             config=self.studio.direct(task,source,config)
             if config is None:return
