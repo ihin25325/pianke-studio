@@ -55,6 +55,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('当前公开 main（2026-11-27）',validation)
         self.assertIn('45984501330',validation)
 
+    def test_readme_front_page_puts_current_workflow_before_legacy_demo(self):
+        text=(app.ROOT/'README.md').read_text(encoding='utf8')
+        self.assertTrue(text.startswith('# 片刻 Studio｜商品视频批量制作工作台'))
+        for section in ('## 一条视频的制作路径','## 现在可以做什么','## 先选使用方式'):
+            self.assertLess(text.index(section),text.index('docs/demo.gif'))
+        self.assertIn('不是自动更新版',text)
+        self.assertLess(text.index('## 不找素材，先跑一次离线演示'),text.index('docs/demo.gif'))
+
     def test_published_copy_has_no_fixed_project_drive(self):
         for file in release.release_files():
             if file.name.startswith('test_') or file.suffix not in {'.md','.html','.js','.py','.ps1','.bat'}:
