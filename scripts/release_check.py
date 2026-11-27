@@ -9,13 +9,14 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '0.1.0'
+DEMO_MEDIA={'docs/workbench-demo.gif','docs/workbench-demo.mp4'}
 ROOT_FILES = {'.gitignore', '.gitattributes', 'AGENTS.md', 'LICENSE', 'README.md',
               'THIRD_PARTY_NOTICES.md', 'SECURITY.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'requirements.txt',
               'SETUP.bat', 'DEMO.bat', 'RUN_TEST.bat', 'START_EDITOR.bat', '启动工作台.bat', '开始剪辑.bat',
               '字体编辑.bat', '安装语音字幕.bat', '安装中文翻译.bat', 'SnapAny接入说明.md', '国内外素材使用说明.md',
               'DeepSeek接入说明.md', 'STUDIO_V2使用说明.md', '品牌Logo使用说明.md', '语音字幕使用说明.md'}
 PATTERNS = ['scripts/*.py', 'scripts/*.ps1', 'scripts/*.txt', 'web/*.html', 'web/*.css', 'web/*.js',
-            'examples/*.csv', 'examples/*.json', 'docs/*.md', 'docs/demo.gif',
+            'examples/*.csv', 'examples/*.json', 'docs/*.md', 'docs/demo.gif', *sorted(DEMO_MEDIA),
             'configs/defaults.json', '.github/workflows/*.yml', 'assets/fonts/**/OFL*.txt',
             'assets/fonts/使用说明.md', 'assets/fonts/高级字体包说明.md',
             'packaging/*.cs', 'packaging/*.iss', 'packaging/*.manifest', 'packaging/windows-runtime.json']
@@ -46,7 +47,7 @@ def audit(root=ROOT):
         name = file.relative_to(root).as_posix()
         if file.stat().st_size > 5 * 1024 * 1024:
             issues.append('Unexpected large release file: ' + name)
-        if file.suffix == '.gif':
+        if file.suffix == '.gif' or name in DEMO_MEDIA:
             continue
         text = file.read_text(encoding='utf-8-sig')
         for n, line in enumerate(text.splitlines(), 1):
@@ -56,6 +57,11 @@ def audit(root=ROOT):
             if re.search(r'[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9_-]+[\\/]', line):
                 issues.append(f'Personal absolute path: {name}:{n}')
     return files, sorted(set(issues))
+
+
+def runtime_files(files,root=ROOT):
+    """Public presentation recordings are source docs, not application media/data."""
+    return [file for file in files if file.relative_to(root).as_posix() not in DEMO_MEDIA]
 
 
 def package(root=ROOT, destination=None):

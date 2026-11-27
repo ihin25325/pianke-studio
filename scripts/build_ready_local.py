@@ -52,7 +52,7 @@ def build_ready(previous,media_cache,destination):
         if rel.is_absolute() or '..' in rel.parts or '\\' in row['path'] or ':' in row['path'] or build.digest(previous/row['path'])!=row['sha256']:raise ValueError('Runtime checksum mismatch')
     vision=vision_files(previous/'tools/vision_packages')
     root=destination/'PiankeStudio';root.mkdir(parents=True)
-    for file in files:
+    for file in release_check.runtime_files(files,root=build.ROOT):
         target=root/file.relative_to(build.ROOT);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(file,target)
     fonts=build.bundle_fonts(root)
     for row in runtime:

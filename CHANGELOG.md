@@ -2,6 +2,10 @@
 
 ## Unreleased — clearer production workspace
 
+- New 30-second real-browser workbench recording with fictional product data,
+  actual FFmpeg export and verified MP4 download; README GIF and full MP4 are
+  public documentation assets, excluded from Windows runtime bundles.
+
 - Public quick-start guide now distinguishes source vs historical binaries,
   manual/local vs required-DeepSeek shortcuts, original logos, Chinese subtitles,
   direct MP4 downloads and the actual local/cloud verification scope.

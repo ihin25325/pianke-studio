@@ -137,7 +137,7 @@ def build(destination=None):
     if parent.exists():raise ValueError('Use a new output directory; existing files are preserved')
     bundle=parent/'PiankeStudio'
     bundle.mkdir(parents=True)
-    for file in files:
+    for file in release_check.runtime_files(files,root=ROOT):
         rel=file.relative_to(ROOT)
         target=bundle/rel;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(file,target)
     fonts=bundle_fonts(bundle)
