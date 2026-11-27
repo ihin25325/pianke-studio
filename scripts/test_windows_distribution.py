@@ -84,16 +84,32 @@ class WindowsDistributionTests(unittest.TestCase):
 
     def test_full_font_bundle_and_tampering(self):
         target=self.root/'full-fonts'
-        records=build.bundle_fonts(target)
         from product_render import PRIVATE_FONTS
         expected={p.relative_to(app.ROOT).as_posix() for pair in PRIVATE_FONTS.values() for p in pair}
+        # Core CI installs only default fonts. Exercise the complete allowlist,
+        # manifests, licenses and hashes without depending on developer downloads.
+        source=self.root/'font-source-fixture';rows=[]
+        for name in sorted(expected):
+            file=source/name;file.parent.mkdir(parents=True,exist_ok=True)
+            file.write_bytes(('font hash fixture, not a usable font: '+name).encode())
+            (file.parent/'OFL.txt').write_text('OPEN FONT LICENSE - packaging test fixture',encoding='utf8')
+            rows.append({'file':name,'sha256':build.digest(file)})
+        for name,fonts in [('font_manifest.json',rows[:6]),('premium_font_manifest.json',rows[6:])]:
+            (source/'assets/fonts'/name).write_text(json.dumps({'families':[{'fonts':fonts}]}),encoding='utf8')
+        records=build.bundle_fonts(target,root=source)
         self.assertEqual({r['path'] for r in records},expected)
         for row in records:
             self.assertEqual(build.digest(target/row['path']),row['sha256'])
             self.assertTrue((target/row['license']).is_file())
-        build.bundle_fonts(target)  # Identical assets are safe to reuse.
+        build.bundle_fonts(target,root=source)  # Identical assets are safe to reuse.
         (target/records[0]['path']).write_bytes(b'tampered')
-        with self.assertRaises(ValueError):build.bundle_fonts(target)
+        with self.assertRaises(ValueError):build.bundle_fonts(target,root=source)
+
+    def test_real_local_full_font_bundle(self):
+        if not all((app.ROOT/'assets/fonts'/name).is_file() for name in ('font_manifest.json','premium_font_manifest.json')):
+            self.skipTest('Optional complete local font downloads are not installed')
+        records=build.bundle_fonts(self.root/'real-local-fonts')
+        self.assertEqual(len(records),22)
 
     def test_launcher_compile_and_no_foreign_process_stop(self):
         if os.name!='nt':self.skipTest('Windows .NET launcher')
