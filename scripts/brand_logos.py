@@ -107,22 +107,24 @@ def download(value,limit=4*1024*1024):
 
 
 class LogoHTML(HTMLParser):
-    def __init__(self):super().__init__();self.images=[];self.links=[];self.base=''
+    def __init__(self):super().__init__();self.images=[];self.links=[];self.base='';self.official_images=set()
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if tag=='a' and re.search(r'logo|brand',a.get('href',''),re.I) and re.search(r'\.(?:zip|png|jpe?g|webp|svg)(?:\?|$)',a.get('href',''),re.I):self.links.append(a['href'])
         if tag=='img':
-            hint=' '.join(str(a.get(k,'')) for k in ('src','alt','class','id','data-src'))
+            hint=' '.join(str(a.get(k,'')) for k in ('src','alt','class','id','data-src','itemprop'))
             if re.search('logo|brand',hint,re.I) and not re.search('favicon|payment|visa|mastercard',hint,re.I):
                 src=a.get('data-src') or a.get('src','')
-                if src and not src.startswith('data:'):self.images.append(src)
+                if src and not src.startswith('data:'):
+                    self.images.append(src)
+                    if a.get('itemprop')=='logo':self.official_images.add(src)
 
 
 def candidates(html,page):
     parser=LogoHTML();parser.feed(html);result=[]
     for src in [*parser.links[:8],*parser.images[:12]]:
         url=urljoin(page,src)
-        if url not in [v.get('url') for v in result]:result.append({'url':url})
+        if url not in [v.get('url') for v in result]:result.append({'url':url,**({'official_logo':True} if src in parser.official_images else {})})
     for svg in re.findall(r'<svg\b[^>]*>.*?</svg>',html,re.I|re.S)[:25]:
         if re.search(r'logo|brand',svg[:1000],re.I):result.insert(0,{'svg':svg})
     return result[:8]
@@ -318,12 +320,22 @@ class BrandLogos:
         return {'ok':True,'message':'品牌设置已保存，新制作和预览使用；旧视频不改动。'}
     def discover(self,payload):
         name=brand_name(payload.get('brand'));page=payload.get('url','').strip() or HOMES.get(normalized(name),'')
-        if not page:return {'ok':True,'assets':[self.generate(name)],'message':'该品牌尚无预置官网，已生成非官方文字字标。可填写官网、上传图片或截取已下载原片。'}
+        if payload.get('image_search') is True and not payload.get('url','').strip():
+            found=self.image_search(name)
+            if found['asset']:
+                return {'ok':True,'assets':[found['asset']],'message':'已按“'+name+' logo”搜索原图并校验抠图，搜索来源：'+found['provider']+'。请选择候选后采用。'}
+        if not page:
+            if payload.get('image_search') is True:return {'ok':True,'assets':[],'message':'图片搜索未找到可靠原版 Logo，请填写官网或上传原图；不会自动生成替代字标。'}
+            return {'ok':True,'assets':[self.generate(name)],'message':'该品牌尚无预置官网，已生成非官方文字字标。可填写官网、上传图片或截取已下载原片。'}
         if not self.fetch_lock.acquire(blocking=False):raise ValueError('已有找图任务正在进行，请稍候。')
         try:
             # Reject unsafe destinations before a recoverable fetch failure.
             public_url(page)
-            try:raw,final,kind=download(page)
+            try:
+                try:raw,final,kind=download(page)
+                except ValueError:
+                    from logo_image_search import provider_download
+                    raw,final,kind=provider_download(page)
             except ValueError as error:
                 return {'ok':True,'assets':[self.generate(name)],'message':str(error)+' 已保留非官方文字字标回退。'}
             if 'image/' in kind or b'<svg' in raw[:1000].lower() or raw.startswith(b'PK\x03\x04'):items=[{'raw':raw,'url':final}]
@@ -333,11 +345,21 @@ class BrandLogos:
                 try:
                     if 'svg' in item:data=item['svg'].encode();source=final+'#inline-logo'
                     elif 'raw' in item:data=item['raw'];source=item['url']
-                    else:data,source,_=download(item['url'])
+                    else:
+                        try:data,source,_=download(item['url'])
+                        except ValueError:
+                            from logo_image_search import provider_download
+                            data,source,_=provider_download(item['url'])
                     for picture,origin in media_images(data,source):
                         image=raster(picture)
                         if min(image.size)<12:continue
                         asset=self.add(name,image,'web',origin)
+                        official_page=HOMES.get(normalized(name),'')
+                        if item.get('official_logo') and official_page and urlsplit(final).hostname==urlsplit(official_page).hostname:
+                            with self.lock:
+                                state=self.load();entry=self.entry(state,name)
+                                stored=next(a for a in entry['assets'] if a['id']==asset['id'])
+                                stored['official_logo_page']=final;asset=copy.deepcopy(stored);atomic(self.file,state)
                         if asset['id'] not in [a['id'] for a in assets]:assets.append(asset)
                         if len(assets)>=3:break
                     if len(assets)>=3:break
@@ -438,17 +460,48 @@ class BrandLogos:
         import base64
         file=self.resolve(asset['url'])
         if not file:raise ValueError('候选图片已移走。')
+        # An official site's schema.org logo is stronger identity evidence than
+        # OCR on a highly stylised wordmark. Do not guess similar OCR spellings.
+        with self.lock:
+            stored=next((a for a in self.entry(self.load(),name)['assets'] if a['id']==asset['id']),{})
+        page=stored.get('official_logo_page','');home=HOMES.get(normalized(name),'')
+        if page and home and urlsplit(page).hostname==urlsplit(home).hostname:
+            from logo_extract import matte
+            with Image.open(file) as source:
+                image=source.convert('RGBA')
+                if image.getchannel('A').getextrema()[0]<240:
+                    box=image.getchannel('A').getbbox()
+                    if not box:raise ValueError('官网 Logo 为空白。')
+                    image=image.crop(box)
+                else:image=matte(image)
+            if min(image.size)<20:raise ValueError('官网 Logo 分辨率过小。')
+            return self.add(name,image,'crop',asset['source'])
         result=subprocess.run([sys.executable,'-B',str(ROOT/'scripts/logo_extract.py'),'--asset',str(file),name],capture_output=True,timeout=100)
         try:value=json.loads(result.stdout.decode('utf8'))
         except (ValueError,UnicodeError):raise ValueError('候选校验失败。') from None
         if not value.get('ok') or not value.get('match_verified'):raise ValueError(value.get('error','品牌名称无法匹配。'))
         return self.add(name,raster(base64.b64decode(value['png'],validate=True)),'crop',asset['source'])
 
+    def image_search(self,name):
+        from logo_image_search import search,provider_download
+        result=search(name);errors=list(result['errors'])
+        started=time.monotonic()
+        for url in result['urls'][:3]:
+            if time.monotonic()-started>40:break
+            try:
+                try:raw,final,_=download(url)
+                except ValueError:raw,final,_=provider_download(url)
+                asset=self.add(name,raster(raw),'web',final)
+                winner=self.checked_candidate(name,asset)
+                return {'asset':winner,'provider':result['provider'],'query':result['query'],'errors':errors}
+            except (ValueError,OSError,subprocess.TimeoutExpired) as error:errors.append(str(error)[:160])
+        return {'asset':None,'provider':result['provider'],'query':result['query'],'errors':errors[-4:]}
+
     def adopt_automatic(self,name,asset):
         with self.lock:
             state=self.load();entry=self.entry(state,name)
             found=next(a for a in entry['assets'] if a['id']==asset['id'])
-            found.update(approved=True,auto_adopted=True,approval_basis='OCR 品牌名匹配；非授权审核',matched_brand=name)
+            found.update(approved=True,auto_adopted=True,approval_basis='官网明确 Logo 标记或 OCR 品牌名匹配；非授权审核',matched_brand=name,acquisition_version='image-search-v2')
             entry['selected']=found['id'];atomic(self.file,state)
 
     def prepare(self,config,task=None,source=None):
@@ -456,25 +509,31 @@ class BrandLogos:
         name=brand_name(config.get('brand_title') or 'PRODUCT')
         with self.lock:
             state=self.load();entry=self.entry(state,name)
-            selected=next((a for a in entry['assets'] if a['id']==entry['selected'] and a['approved'] and a['kind']!='generated'),None)
+            selected=next((a for a in entry['assets'] if a['id']==entry['selected'] and a['approved'] and a['kind']!='generated' and
+                           (not a.get('auto_adopted') or a.get('acquisition_version')=='image-search-v2')),None)
             enabled=state['enabled'] and state['auto_adopt'];web=state['auto_find']
             attempts=entry.get('auto_attempts',{})
         if not enabled:return self._legacy_prepare(config)
         if selected:
             config['logo_resolution']={'status':'matched','stage':'library','message':'复用已确认／名称匹配的品牌 Logo。'}
             return self.apply(config)
-        fingerprint=hashlib.sha256((str(task.get('selected_url',''))+str(Path(source).stat().st_mtime_ns)).encode()).hexdigest()
+        fingerprint=hashlib.sha256(('image-search-v2:'+str(task.get('selected_url',''))+str(Path(source).stat().st_mtime_ns)).encode()).hexdigest()
         if time.time()-attempts.get(fingerprint,0)<86400:
-            config['logo_resolution']={'status':'fallback','message':'本素材今日已尝试找 Logo；未找到可可靠采用的原版，保留文字字标。可在品牌素材库确认候选后重做。'}
-            return self.apply(config)
+            raise ValueError('未找到可靠的品牌原版 Logo，不能用生成文字替代。请在品牌 Logo 页面上传／采用原图后重做；自动搜索失败会缓存 24 小时。')
         errors=[];pages=[]
+        winner=None;stage='';search_info={}
         if web:
+            try:
+                search_info=self.image_search(name);winner=search_info['asset']
+                errors.extend(search_info.get('errors',[]))
+                if winner:stage='image_search'
+            except (ValueError,OSError,subprocess.TimeoutExpired) as error:errors.append(str(error)[:180])
+        if web and not winner:
             if normalized(name) in HOMES:pages=[HOMES[normalized(name)]]
             else:
                 try:pages=self.search_pages(name)
                 except (ValueError,OSError,TimeoutError) as error:errors.append(str(error)[:180])
-        winner=None;stage=''
-        for page in pages[:2]:
+        for page in (pages[:2] if not winner else []):
             try:
                 found=self.discover({'brand':name,'url':page})
                 for asset in found.get('assets',[]):
@@ -491,13 +550,15 @@ class BrandLogos:
         if winner:
             self.adopt_automatic(name,winner)
             config['logo_resolution']={'status':'matched','stage':stage,'asset_id':winner['id'],
-                'message':'已自动匹配品牌名称、裁成透明 Logo 并贴入；非版权授权核验，请在成片中核对。'}
+                'search_provider':search_info.get('provider',''),'query':search_info.get('query',''),
+                'message':'已取得原图、核对品牌名称并裁剪贴入；请在成片中核对图形是否完整。'}
         else:
-            config['logo_resolution']={'status':'fallback','message':'未找到能可靠匹配的原版 Logo；使用非官方文字字标（若关闭回退则保留品牌文字）。','reasons':errors[-4:]}
+            config['logo_resolution']={'status':'missing','message':'未找到可靠的品牌原版 Logo，已停止制作；请上传／采用原图后重做，不用生成文字冒充。','reasons':errors[-4:]}
         with self.lock:
             state=self.load();entry=self.entry(state,name)
             attempts=entry.setdefault('auto_attempts',{});attempts[fingerprint]=time.time()
             entry['auto_attempts']=dict(list(attempts.items())[-20:]);entry['auto_note']=config['logo_resolution'];atomic(self.file,state)
+        if not winner:raise ValueError(config['logo_resolution']['message'])
         return self.apply(config)
 
     def _legacy_prepare(self,config):

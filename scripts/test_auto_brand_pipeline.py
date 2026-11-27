@@ -16,6 +16,9 @@ from speech_subtitles import chinese_only_srt,parse_srt
 
 
 class AutoBrandTests(unittest.TestCase):
+    def setUp(self):
+        search=patch.object(logos.BrandLogos,'image_search',return_value={'asset':None,'provider':'','errors':[]})
+        search.start();self.addCleanup(search.stop)
     @classmethod
     def setUpClass(cls):
         base=app.ROOT/'work/auto_brand_tests';base.mkdir(parents=True,exist_ok=True)
@@ -40,12 +43,36 @@ class AutoBrandTests(unittest.TestCase):
         with patch.object(e.logos,'discover',side_effect=AssertionError('cached')):e.logos.prepare(config,t,source)
         self.assertEqual(config['logo_resolution']['stage'],'library')
 
+    def test_image_search_original_wins_before_homepage(self):
+        e,t,source=self.fixture();config={'brand_title':'Radial'}
+        asset=e.logos.add('Radial',Image.new('RGBA',(300,120),'red'),'crop','https://www.radialeng.com/logo.png')
+        with patch.object(e.logos,'image_search',return_value={'asset':asset,'provider':'google','query':'Radial logo'}),patch.object(e.logos,'discover',side_effect=AssertionError('search already succeeded')):
+            e.logos.prepare(config,t,source)
+        self.assertEqual(config['logo_resolution']['stage'],'image_search')
+        self.assertEqual(config['logo_resolution']['search_provider'],'google')
+        self.assertEqual(config['brand_logo']['kind'],'crop')
+
+    def test_official_schema_logo_does_not_require_guessing_stylized_ocr(self):
+        e,_,_=self.fixture()
+        image=Image.new('RGBA',(300,100))
+        from PIL import ImageDraw
+        ImageDraw.Draw(image).rectangle((20,20,280,80),fill='white')
+        asset=e.logos.add('Synido',image,'web','https://www.synido.com/original.png')
+        state=e.logos.load();entry=e.logos.entry(state,'Synido')
+        entry['assets'][0]['official_logo_page']='https://www.synido.com/'
+        logos.atomic(e.logos.file,state)
+        with patch.object(logos.subprocess,'run',side_effect=AssertionError('Official schema original must not be guessed by OCR')):
+            result=e.logos.checked_candidate('Synido',asset)
+        self.assertEqual(result['kind'],'crop')
+        with Image.open(e.logos.resolve(result['url'])) as cutout:self.assertEqual(cutout.size,(261,61))
+
     def test_video_fallback_and_failure_cache(self):
         e,t,source=self.fixture();config={'brand_title':'Radial'}
         with patch.object(e.logos,'discover',return_value={'assets':[]}),patch.object(e.logos,'auto_video',side_effect=ValueError('no logo')) as video:
-            e.logos.prepare(config,t,source);e.logos.prepare(config,t,source)
+            with self.assertRaisesRegex(ValueError,'停止制作'):e.logos.prepare(config,t,source)
+            with self.assertRaisesRegex(ValueError,'不能用生成文字替代'):e.logos.prepare(config,t,source)
             self.assertEqual(video.call_count,1)
-        self.assertEqual(config['logo_resolution']['status'],'fallback');self.assertEqual(config['brand_logo']['kind'],'generated')
+        self.assertEqual(config['logo_resolution']['status'],'missing');self.assertNotIn('brand_logo',config)
         source.write_bytes(b'new file');os.utime(source,ns=(source.stat().st_atime_ns,source.stat().st_mtime_ns+1000000000))
         crop=e.logos.add('Radial',Image.new('RGBA',(200,70),'red'),'crop','test video frame')
         with patch.object(e.logos,'discover',return_value={'assets':[]}),patch.object(e.logos,'auto_video',return_value={'asset':crop}):e.logos.prepare(config,t,source)

@@ -111,7 +111,15 @@ def checked_asset(file,brand):
     import io,base64
     with Image.open(file) as original:
         image=original.convert('RGBA');image.thumbnail((2000,1600))
-    rows=ocr_engine()(image);rect=locate(image,brand,rows)
+    engine=ocr_engine();rows=None;rect=None
+    # White transparent logos disappear on white, black ones on black. OCR a
+    # composited view, but return the original artwork without recolouring it.
+    for background in ('white','black'):
+        view=Image.new('RGBA',image.size,background);view.alpha_composite(image)
+        detected=engine(view.convert('RGB'))
+        try:rect=locate(image,brand,detected);rows=detected;break
+        except ValueError:continue
+    if rect is None:raise ValueError('未识别到与品牌名匹配的清晰字标，请换原图或手动框选。')
     if (rect[2]-rect[0])*(rect[3]-rect[1])<image.width*image.height*.035 or rect[2]-rect[0]<image.width*.2:
         raise ValueError('品牌字样占比过小，可能是商品照片而不是独立 Logo；改用原片抠图。')
     cutout=crop_wordmark(image,brand,rows,whole_asset=True)

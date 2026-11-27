@@ -15,7 +15,7 @@
   el('open-brand').addEventListener('click',()=>{selected=null;paint();});
   el('auto-find').addEventListener('change',()=>message('自动找官网候选开关尚未保存，请点击“保存开关”。'));
   el('save-global').addEventListener('click',e=>run(e.currentTarget,async()=>{const r=await api('/api/brand-logos/settings',{enabled:el('logos-enabled').checked,fallback:el('fallback-enabled').checked,auto_find:el('auto-find').checked});message(r.message);await load();}));
-  el('find').addEventListener('click',e=>run(e.currentTarget,async()=>{message('正在读取公开官网，提取 Logo 候选，可能需要 10–40 秒…');const r=await api('/api/brand-logos/find',{brand:name(),url:el('source-url').value.trim()});selected=null;await load();message(r.message);}));
+  el('find').addEventListener('click',e=>run(e.currentTarget,async()=>{message('正在搜索“'+name()+' logo”原图并校验抠图；Google 不可用时尝试备用搜索与官网，请稍候…');const r=await api('/api/brand-logos/find',{brand:name(),url:el('source-url').value.trim(),image_search:true});selected=null;await load();message(r.message);}));
   el('generate').addEventListener('click',e=>run(e.currentTarget,async()=>{const r=await api('/api/brand-logos/generate',{brand:name()});await load();await choose(r.asset);message(r.message);}));
   el('upload-button').addEventListener('click',()=>el('upload').click());
   el('upload').addEventListener('change',e=>run(el('upload-button'),async()=>{const file=e.target.files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('图片超过 8 MB。');const r=await api('/api/brand-logos/upload',undefined,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Brand-Name':encodeURIComponent(name())},body:file});await load();await choose(r.asset);el('upload').value='';message('图片已保存为候选。可以框选与去边缘背景，再核对采用。');}));
