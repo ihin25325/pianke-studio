@@ -2,9 +2,15 @@
 
 ## Unreleased — clearer production workspace
 
-- Smart rendering now resolves and automatically adopts brand-name-verified logo
-  cutouts from public sites/media kits or downloaded source frames; verified assets
-  are reused and failed attempts are time-bounded. Generated fallbacks stay labeled.
+- Smart rendering searches Google Images for original brand artwork, with Bing,
+  official-site/media-kit and source-frame fallbacks. OCR name matching or an
+  explicit logo declaration on a curated official site verifies candidates; white
+  transparent artwork gets contrast-aware OCR. Missing originals stop smart
+  production instead of silently substituting generated type. Provenance is saved.
+- Offline speech and Chinese translation were tested in the private Python 3.14
+  runtime with Whisper base and Qwen3-4B. PCM WAV array input avoids PyAV 19's
+  removed metadata decoder argument; verified local model reuse is supported.
+  Models and private runtime data are not included in the source repository.
 - Chinese subtitle mode now removes an additional original-language SRT line and
   rejects untranslated sentences; product names may remain Latin. It cannot erase
   captions already burned into source footage. Local speech/translation models remain required.

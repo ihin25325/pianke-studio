@@ -3,11 +3,13 @@ from pathlib import Path
 import unittest
 import struct
 import wave
+import importlib.util
 from import_subtitle_models import checked_copy, digest, import_models
 from speech_subtitles import pcm_audio
 
 
 class SubtitleInstallTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'optional speech numpy dependency is not installed')
     def test_pcm_decoder_and_format_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
             file=Path(tmp)/'audio.wav'

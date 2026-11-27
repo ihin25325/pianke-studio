@@ -34,6 +34,15 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(name.startswith('configs/task_'))
             self.assertNotIn(Path(name).suffix, {'.xlsx','.exe','.ttf','.otf'})
 
+    def test_current_release_docs_do_not_promise_old_binary_updates(self):
+        readme=(app.ROOT/'README.md').read_text(encoding='utf8')
+        desktop=(app.ROOT/'docs/WINDOWS_APP.md').read_text(encoding='utf8')
+        self.assertIn('Google 图片',readme)
+        self.assertIn('找不到可靠原图会停止',readme)
+        self.assertIn('历史 Releases',readme)
+        self.assertIn('Qwen3-4B',desktop)
+        self.assertIn('不自动替换历史 Releases 附件',desktop)
+
     def test_published_copy_has_no_fixed_project_drive(self):
         for file in release.release_files():
             if file.name.startswith('test_') or file.suffix not in {'.md','.html','.js','.py','.ps1','.bat'}:
