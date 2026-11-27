@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import time
+import wave
 
 ROOT=Path(__file__).resolve().parents[1]
 MODEL=ROOT/'models'/'faster-whisper-base'
@@ -20,6 +21,16 @@ LANGUAGES={'auto','zh','en','de','fr','es','ja','ko','it','ru','pt'}
 
 def ready():
     return (PACKAGES/'faster_whisper').is_dir() and all((MODEL/name).is_file() for name in ('model.bin','config.json','tokenizer.json','vocabulary.txt'))
+
+
+def pcm_audio(path):
+    """Read our FFmpeg-produced PCM WAV directly, avoiding changing PyAV decoder APIs."""
+    import numpy as np
+    with wave.open(str(path),'rb') as audio:
+        if (audio.getnchannels(),audio.getsampwidth(),audio.getframerate(),audio.getcomptype()) != (1,2,16000,'NONE'):
+            raise ValueError('语音音频必须为 16kHz 单声道 PCM16 WAV。')
+        frames=audio.readframes(audio.getnframes())
+    return np.frombuffer(frames,dtype='<i2').astype(np.float32)/32768.0
 
 
 def language_code(value):
@@ -178,7 +189,7 @@ def transcribe(config_file,output_file,language='auto'):
     begin=time.monotonic()
     model=WhisperModel(str(MODEL),device='cpu',compute_type='int8',cpu_threads=4,num_workers=1,local_files_only=True)
     print('Speech: 10%',flush=True)
-    segments,metadata=model.transcribe(str(wav),language=None if language=='auto' else language,task='transcribe',
+    segments,metadata=model.transcribe(pcm_audio(wav),language=None if language=='auto' else language,task='transcribe',
         beam_size=3,word_timestamps=True,vad_filter=True,vad_parameters={'min_silence_duration_ms':500},condition_on_previous_text=False,
         temperature=0,log_prob_threshold=-1.0,no_speech_threshold=.6,initial_prompt=term_prompt)
     collected=[]
